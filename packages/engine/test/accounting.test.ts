@@ -182,7 +182,7 @@ describe('dividends, splits and delistings', () => {
     for (let i = 0; i < 4; i++) sim.advanceWeek();
     // The delisting is not visible before it happens.
     expect(sim.view().instrument('T:BBB')!.status).toBe('active');
-    expect(sim.view().instrument('T:BBB') as Record<string, unknown>).not.toHaveProperty('lastDate');
+    expect(sim.view().instrument('T:BBB') as unknown as Record<string, unknown>).not.toHaveProperty('lastDate');
     sim.advanceWeek();
     expect(sim.state.positions['T:BBB']).toBeUndefined();
     expect(balance(sim.state.ledger, ACCT.cash).toString()).toBe('10500');

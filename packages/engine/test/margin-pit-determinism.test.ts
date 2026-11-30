@@ -201,7 +201,7 @@ describe('determinism, save and replay', () => {
 
   it('refuses to restore against a different dataset version', () => {
     const a = Simulation.create(md(), cfg());
-    const other = new InMemoryMarketData({ ...({} as never), info: { ...md().info(), version: '2' }, instruments: [], bars: {} });
+    const other = new InMemoryMarketData({ info: { ...md().info(), version: '2' }, instruments: [], bars: {} });
     expect(() => Simulation.restore(other, a.serialize())).toThrow(/dataset/);
   });
 

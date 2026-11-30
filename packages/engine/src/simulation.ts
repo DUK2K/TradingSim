@@ -263,9 +263,13 @@ export class Simulation {
     return this.state.config;
   }
 
-  /** View of the market as of the current decision point. */
+  /**
+   * View of the market at the current decision point: prices through the last
+   * session, news and releases through the end of that calendar week (the
+   * decision is taken over the weekend, before the next session opens).
+   */
   view(date: ISODate = this.state.decisionDate): PointInTimeView {
-    return new PointInTimeView(this.md, date);
+    return new PointInTimeView(this.md, date, date === this.state.decisionDate ? addDays(weekStart(date), 6) : date);
   }
 
   // -------------------------------------------------------------------------

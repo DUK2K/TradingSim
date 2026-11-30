@@ -24,6 +24,9 @@ export function returnSeries(daily: DailySnapshot[]): ReturnPoint[] {
   return out;
 }
 
+/** Minimum sessions (about one year) before returns are annualised. */
+export const MIN_ANNUAL = 240;
+
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 function sd(xs: number[]): number {
   if (xs.length < 2) return 0;
@@ -124,8 +127,8 @@ export function riskMetrics(daily: DailySnapshot[], benchmark?: DailySnapshot[])
   const end = daily.length ? Number(daily[daily.length - 1].equity) : 0;
   const totalReturn = start > 0 ? end / start - 1 : 0;
   const warnings: string[] = [];
-  const annualizedReturn = n >= 252 ? Math.pow(1 + totalReturn, 252 / n) - 1 : null;
-  if (n < 252) warnings.push(`Only ${n} sessions: returns are not annualised (needs at least 252).`);
+  const annualizedReturn = n >= MIN_ANNUAL ? Math.pow(1 + totalReturn, 252 / n) - 1 : null;
+  if (n < MIN_ANNUAL) warnings.push(`Only ${n} sessions: returns are not annualised (needs about a year, ${MIN_ANNUAL}+ sessions).`);
   const rets = rs.map((r) => r.ret);
   const excess = rs.map((r) => r.ret - r.rf);
   const volatility = n >= 20 ? sd(rets) * Math.sqrt(252) : null;

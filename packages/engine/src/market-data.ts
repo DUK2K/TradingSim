@@ -220,13 +220,26 @@ export interface VisibleInstrument extends Omit<Instrument, 'lastDate'> {
  * asked for something later. Construct a new view for each date.
  */
 export class PointInTimeView {
+  /**
+   * @param asOf last session whose prices are known.
+   * @param infoAsOf last calendar day whose news, releases and filings are known
+   *   (defaults to asOf; a weekend decision point uses the Sunday of the week).
+   */
+  readonly infoAsOf: ISODate;
   constructor(
     readonly md: MarketData,
     readonly asOf: ISODate,
-  ) {}
+    infoAsOf?: ISODate,
+  ) {
+    this.infoAsOf = infoAsOf && infoAsOf > asOf ? infoAsOf : asOf;
+  }
 
   private guard(what: string, date: ISODate) {
     if (date > this.asOf) throw new LookAheadError(what, date, this.asOf);
+  }
+
+  private guardInfo(what: string, date: ISODate) {
+    if (date > this.infoAsOf) throw new LookAheadError(what, date, this.infoAsOf);
   }
 
   info(): DatasetInfo {
@@ -296,12 +309,12 @@ export class PointInTimeView {
     return this.md.actions(id, from, to);
   }
 
-  /** Actions announced by asOf whose ex-date is still ahead. */
+  /** Actions announced by infoAsOf whose ex-date is still ahead. */
   announcedActions(id: string | undefined, horizonDays = 90): CorporateAction[] {
     const ahead = new Date(Date.parse(this.asOf + 'T00:00:00Z') + horizonDays * 86_400_000).toISOString().slice(0, 10);
     return this.md
       .actions(id, this.asOf, ahead)
-      .filter((a) => a.exDate > this.asOf && a.announceDate !== undefined && a.announceDate <= this.asOf);
+      .filter((a) => a.exDate > this.asOf && a.announceDate !== undefined && a.announceDate <= this.infoAsOf);
   }
 
   seriesList(): SeriesInfo[] {
@@ -314,7 +327,7 @@ export class PointInTimeView {
 
   /** Latest known value for each period, as of asOf. */
   series(id: string, periodFrom?: ISODate): SeriesObservation[] {
-    const vintages = this.md.seriesVintages(id, this.asOf, periodFrom);
+    const vintages = this.md.seriesVintages(id, this.infoAsOf, periodFrom);
     const latest = new Map<string, SeriesObservation>();
     for (const o of vintages) {
       const cur = latest.get(o.period);
@@ -325,7 +338,7 @@ export class PointInTimeView {
 
   /** First-release value per period (for "as originally reported" displays). */
   seriesFirstReleases(id: string, periodFrom?: ISODate): SeriesObservation[] {
-    const vintages = this.md.seriesVintages(id, this.asOf, periodFrom);
+    const vintages = this.md.seriesVintages(id, this.infoAsOf, periodFrom);
     const first = new Map<string, SeriesObservation>();
     for (const o of vintages) {
       const cur = first.get(o.period);
@@ -341,21 +354,21 @@ export class PointInTimeView {
     return s.length ? s[s.length - 1] : undefined;
   }
 
-  events(from: ISODate, to: ISODate = this.asOf): NewsEvent[] {
-    this.guard('news', to);
+  events(from: ISODate, to: ISODate = this.infoAsOf): NewsEvent[] {
+    this.guardInfo('news', to);
     return this.md.events(from, to);
   }
 
   calendarEvents(scheduledFrom: ISODate, scheduledTo: ISODate): CalendarEvent[] {
-    return this.md.calendarEvents(this.asOf, scheduledFrom, scheduledTo);
+    return this.md.calendarEvents(this.infoAsOf, scheduledFrom, scheduledTo);
   }
 
   fundamentals(id: string): FundamentalFact[] {
-    return this.md.fundamentals(id, this.asOf);
+    return this.md.fundamentals(id, this.infoAsOf);
   }
 
-  filings(id: string | undefined, from: ISODate, to: ISODate = this.asOf): Filing[] {
-    this.guard('filings', to);
+  filings(id: string | undefined, from: ISODate, to: ISODate = this.infoAsOf): Filing[] {
+    this.guardInfo('filings', to);
     return this.md.filings(id, from, to);
   }
 }

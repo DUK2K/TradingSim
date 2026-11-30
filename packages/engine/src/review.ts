@@ -4,7 +4,7 @@
  */
 import { instrumentAttribution } from './analytics.js';
 import type { BenchmarkResult } from './benchmarks.js';
-import { addDays, type ISODate } from './dates.js';
+import { addDays, weekStart, type ISODate } from './dates.js';
 import type { Prediction } from './journal.js';
 import { ACCT } from './ledger.js';
 import type { Simulation, WeekRecord } from './simulation.js';
@@ -120,7 +120,7 @@ export function buildWeeklyReview(
 
   // Upcoming, already-known events (two weeks ahead).
   const horizon = addDays(week.toDecision, 14);
-  const cal: CalendarEvent[] = view.calendarEvents(addDays(week.toDecision, 1), horizon);
+  const cal: CalendarEvent[] = view.calendarEvents(addDays(week.toDecision, 1), horizon).filter((c) => c.scheduledDate > view.infoAsOf || c.scheduledDate > week.toDecision);
   const upcoming = cal.map((c) => ({ date: c.scheduledDate, title: c.title, type: c.type }));
   for (const [id, pos] of Object.entries(st.positions)) {
     const d = st.derived[id];
@@ -139,7 +139,7 @@ export function buildWeeklyReview(
     return { label: b.spec.label, changePct: s && e ? (Number(e.equity) / Number(s.equity) - 1) * 100 : null, available: true };
   });
 
-  const news = view.events(addDays(week.fromDecision, 1), week.toDecision);
+  const news = view.events(addDays(weekStart(week.fromDecision), 7), view.infoAsOf);
   const newsCoverage = news.length === 0 ? 'none' : news.length < 3 ? 'limited' : 'normal';
 
   const review: WeeklyReview = {

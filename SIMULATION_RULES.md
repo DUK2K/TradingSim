@@ -319,12 +319,12 @@ marked unavailable for that period instead of being approximated.
 - Daily equity series (after close). Daily return
   r_t = equity_t / equity_{t−1} − 1 (no external cash flows occur mid-game, so
   time-weighted and simple returns coincide; TWR is computed by chaining).
-- Annualised return = (1 + R)^(252/n) − 1, shown only when n ≥ 252 sessions;
+- Annualised return = (1 + R)^(252/n) − 1, shown only when n ≥ 240 sessions (about one year);
   otherwise flagged "period too short to annualise".
 - Volatility = sample standard deviation of daily returns × √252.
 - Sharpe = mean(r − r_f) / sd(r − r_f) × √252 with daily r_f from the 3-month
   T-bill rate (actual/360). Sortino uses downside deviation of excess returns.
-  Calmar = annualised return / |max drawdown|, only for n ≥ 252.
+  Calmar = annualised return / |max drawdown|, only when annualised return is shown.
 - Beta and alpha against the selected benchmark by OLS on daily excess returns;
   alpha annualised. Requires at least 60 sessions.
 - Trade statistics are based on **round trips** (FIFO matched closes): win rate,

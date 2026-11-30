@@ -103,7 +103,7 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
   };
 
   // Exposure to major events (importance 3) during the game.
-  const major: NewsEvent[] = view.events(st.startDecisionDate, st.decisionDate).filter((e) => e.importance === 3);
+  const major: NewsEvent[] = view.events(st.startDecisionDate).filter((e) => e.importance === 3);
   const weekOf = (date: ISODate) => st.weeks.find((w) => date > w.fromDecision && date <= w.toDecision);
   const majorEvents = major.slice(0, 25).map((e) => {
     const w = weekOf(e.availableDate);
