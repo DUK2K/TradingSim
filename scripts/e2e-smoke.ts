@@ -59,7 +59,7 @@ async function main() {
       try {
         await page.getByText('Account equity').waitFor({ timeout: 15000 });
       } catch (e) {
-        await page.screenshot({ path: '/tmp/claude-0/-home-user-TradingSim/796b8b2e-83d7-5c1d-b5c2-3b9ff1eaa665/scratchpad/fail.png' });
+        await page.screenshot({ path: join(shots ?? tmpdir(), 'failure.png') });
         console.log(await page.locator('.banner.error, .content').first().innerText());
         throw e;
       }
