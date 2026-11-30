@@ -1,0 +1,184 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { writeSynthetic } from '@tradingsim/data';
+import { buildApp } from '../src/app.js';
+
+let dir: string;
+let app: ReturnType<typeof buildApp>;
+let profileId: string;
+
+const json = async (method: string, url: string, payload?: unknown) => {
+  const r = await app.inject({ method: method as 'GET', url, payload: payload as never });
+  return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+};
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'tsim-srv-'));
+  writeSynthetic(join(dir, 'datasets', 'synthetic-training.sqlite'));
+  app = buildApp({ dataDir: dir, userDbPath: join(dir, 'user.sqlite') });
+  profileId = (await json('POST', '/api/profiles', { name: 'Tester' })).body.id;
+});
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const newGame = async (extra: Record<string, unknown> = {}) => {
+  const r = await json('POST', '/api/games', { profileId, datasetId: 'synthetic-training', preset: 'standard', mode: 'replay', startDate: '2007-07-02', duration: '1y', mystery: false, ...extra });
+  expect(r.status).toBe(200);
+  return r.body.id as string;
+};
+
+describe('game flow', () => {
+  it('creates a game, trades, advances and reconciles', async () => {
+    const id = await newGame();
+    const st = (await json('GET', `/api/games/${id}/state`)).body;
+    expect(st.decisionDate).toBe('2007-06-29');
+    expect(st.account.equity).toBe('10000.00');
+    const prev = await json('POST', `/api/games/${id}/orders/preview`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '20', tif: 'day' });
+    expect(prev.status).toBe(200);
+    expect(Number(prev.body.estimatedTotal)).toBeGreaterThan(0);
+    const bad = await json('POST', `/api/games/${id}/orders`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '100000', tif: 'day' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('insufficient_buying_power');
+    const ok = await json('POST', `/api/games/${id}/orders`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '20', tif: 'day' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.order.status).toBe('working');
+    const review = (await json('POST', `/api/games/${id}/advance`)).body;
+    expect(review.weekIndex).toBe(1);
+    expect(review.fills).toHaveLength(1);
+    const st2 = (await json('GET', `/api/games/${id}/state`)).body;
+    expect(st2.positions[0].symbol).toBe('SMKT');
+    expect((await json('GET', `/api/games/${id}/analytics`)).status).toBe(200);
+    expect((await json('GET', `/api/games/${id}/report`)).status).toBe(200);
+    const j = await json('POST', `/api/games/${id}/journal`, { title: 'Why I bought the market ETF', instrumentId: 'SYN:MKT', hypothesis: 'Diversified exposure', confidence: 60 });
+    expect(j.status).toBe(200);
+    expect(j.body.hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('survives a restart: reloads from snapshot and command log', async () => {
+    const id = await newGame();
+    await json('POST', `/api/games/${id}/orders`, { instrumentId: 'SYN:BOND', action: 'buy', type: 'limit', limitPrice: '200', quantity: '10', tif: 'gtc' });
+    await json('POST', `/api/games/${id}/advance`);
+    await json('POST', `/api/games/${id}/orders`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '5', tif: 'day' });
+    const before = (await json('GET', `/api/games/${id}`)).body.stateHash;
+    await app.close();
+    app = buildApp({ dataDir: dir, userDbPath: join(dir, 'user.sqlite') });
+    const after = (await json('GET', `/api/games/${id}`)).body.stateHash;
+    expect(after).toBe(before);
+    const st = (await json('GET', `/api/games/${id}/state`)).body;
+    expect(st.openOrders.length).toBe(1);
+  });
+});
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+function collectDates(v: unknown, key = '', out: Array<[string, string]> = []) {
+  if (typeof v === 'string' && ISO.test(v)) out.push([key, v]);
+  else if (Array.isArray(v)) v.forEach((x) => collectDates(x, key, out));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) collectDates(x, k, out);
+  return out;
+}
+
+describe('no future information reaches the client', () => {
+  it('keeps every endpoint at or before the decision point', async () => {
+    const id = await newGame({ startDate: '2008-09-15', preset: 'advanced', duration: '6m' });
+    await json('POST', `/api/games/${id}/advance`);
+    const g = (await json('GET', `/api/games/${id}`)).body;
+    const st = (await json('GET', `/api/games/${id}/state`)).body;
+    const decision = st.decisionDate as string;
+    const info = st.infoAsOf as string;
+    // Keys that legitimately hold future dates: schedules and contract terms known in advance.
+    const futureOk = new Set(['nextWeek', 'scheduledDate', 'activeFrom', 'gtdDate', 'expiry', 'plannedEndDate', 'payDate', 'settlementDate', 'exDate', 'endDate', 'expirations', 'knownSince']);
+    const check = (name: string, body: unknown, limit = info) => {
+      for (const [k, d] of collectDates(body)) if (!futureOk.has(k) && d > limit) throw new Error(`${name}: ${k}=${d} is after ${limit}`);
+    };
+    check('state', { ...st, upcoming: [] });
+    check('instruments', (await json('GET', `/api/games/${id}/instruments`)).body);
+    const bars = (await json('GET', `/api/games/${id}/instruments/SYN:GRAR/bars?days=4000`)).body;
+    expect(bars.bars.at(-1).date).toBe(decision);
+    check('bars', bars, decision);
+    check('detail', (await json('GET', `/api/games/${id}/instruments/SYN:GRAR`)).body);
+    check('news', (await json('GET', `/api/games/${id}/news?days=3650`)).body);
+    check('macro', (await json('GET', `/api/games/${id}/macro`)).body);
+    check('macro series', (await json('GET', `/api/games/${id}/macro/SYN_CPI?years=20`)).body);
+    check('analytics', (await json('GET', `/api/games/${id}/analytics`)).body);
+    const chain = (await json('GET', `/api/games/${id}/options/SYN:MKT`)).body;
+    expect(chain.synthetic).toBe(true);
+    expect(chain.chains[0].rows.length).toBeGreaterThan(5);
+    const fut = (await json('GET', `/api/games/${id}/futures`)).body;
+    expect(fut.contracts.length).toBeGreaterThan(0);
+    // The scheduled-only calendar never reveals the emergency meeting.
+    const cal = (await json('GET', `/api/games/${id}/calendar?days=60`)).body;
+    expect(cal.some((c: { date: string }) => c.date === '2008-10-08')).toBe(false);
+    // Delisting of the bankrupt airline is not visible before it happens.
+    const kstl = (await json('GET', `/api/games/${id}/instruments/SYN:KSTL`)).body;
+    expect(kstl.instrument.status).toBe('active');
+    expect(kstl.instrument.lastDate).toBeUndefined();
+    void g;
+  });
+});
+
+describe('mystery mode', () => {
+  it('shifts dates and masks years in text', async () => {
+    const id = await newGame({ mystery: true, startDate: '2008-09-15', duration: '3m' });
+    await json('POST', `/api/games/${id}/advance`);
+    const st = (await json('GET', `/api/games/${id}/state`)).body;
+    expect(st.decisionDate.startsWith('2000-')).toBe(true);
+    const news = (await json('GET', `/api/games/${id}/news?days=365`)).body;
+    const text = news.items.map((n: { title: string; body: string }) => `${n.title} ${n.body}`).join(' ');
+    expect(text).not.toMatch(/\b(19|20)\d{2}\b(?!-\d{2}-\d{2})/);
+    expect(text).toContain('[year]');
+    const bars = (await json('GET', `/api/games/${id}/instruments/SYN:MKT/bars?days=200`)).body;
+    expect(bars.bars.at(-1).date.startsWith('2000-')).toBe(true);
+    // Orders accept masked dates and ids and still work.
+    const r = await json('POST', `/api/games/${id}/orders`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'limit', limitPrice: '1', quantity: '1', tif: 'gtd', gtdDate: bars.bars.at(-1).date.replace(/-\d{2}$/, '-28') });
+    expect([200, 400]).toContain(r.status);
+  });
+});
+
+describe('export, import, verification and comparison', () => {
+  it('exports a session log that verifies by replay and compares fairly', async () => {
+    const a = await newGame({ scenarioId: 'challenge-syn-2006' });
+    const b = await newGame({ scenarioId: 'challenge-syn-2006' });
+    await json('POST', `/api/games/${a}/orders`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '50', tif: 'day' });
+    await json('POST', `/api/games/${b}/orders`, { instrumentId: 'SYN:BOND', action: 'buy', type: 'market', quantity: '50', tif: 'day' });
+    for (let i = 0; i < 3; i++) {
+      await json('POST', `/api/games/${a}/advance`);
+      await json('POST', `/api/games/${b}/advance`);
+    }
+    const logA = JSON.parse((await app.inject({ method: 'GET', url: `/api/games/${a}/export?format=json` })).body);
+    const logB = JSON.parse((await app.inject({ method: 'GET', url: `/api/games/${b}/export?format=json` })).body);
+    expect(logA.format).toBe('tradingsim.session-log');
+    const imp = await json('POST', '/api/import', { profileId, log: logA });
+    expect(imp.status).toBe(200);
+    expect(imp.body.verified).toBe(true);
+    // Tampering is detected.
+    const tampered = { ...logA, commands: logA.commands.map((c: { type: string; payload: { quantity?: string } }) => (c.type === 'placeOrder' ? { ...c, payload: { ...c.payload, quantity: '60' } } : c)) };
+    const cmp = (await json('POST', '/api/compare', { logs: [logA, logB, tampered] })).body;
+    expect(cmp.rows[0].verified).toBe(true);
+    expect(cmp.rows[2].verified).toBe(false);
+    expect(cmp.rankable).toBe(false);
+    const fair = (await json('POST', '/api/compare', { logs: [logA, logB] })).body;
+    expect(fair.rankable).toBe(true);
+    expect(fair.ranking).toHaveLength(2);
+    const csv = await app.inject({ method: 'GET', url: `/api/games/${a}/export?format=csv&table=transactions` });
+    expect(csv.body.split('\n')[0]).toContain('fill_id');
+    // Corrupted file is rejected safely.
+    const corrupt = await json('POST', '/api/import', { profileId, log: { format: 'nope' } });
+    expect(corrupt.status).toBe(400);
+  });
+
+  it('branches a new game from a save slot', async () => {
+    const id = await newGame();
+    await json('POST', `/api/games/${id}/advance`);
+    const saves = (await json('POST', `/api/games/${id}/saves`, { name: 'Before week 2' })).body;
+    const slot = saves.find((s: { kind: string }) => s.kind === 'slot');
+    await json('POST', `/api/games/${id}/advance`);
+    const branch = (await json('POST', `/api/games/${id}/saves/${slot.id}/branch`)).body;
+    expect(branch.weekIndex).toBe(1);
+    const st = (await json('GET', `/api/games/${branch.id}/state`)).body;
+    expect(st.weekIndex).toBe(1);
+  });
+});

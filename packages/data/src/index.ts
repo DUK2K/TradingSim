@@ -8,3 +8,4 @@ export * from './validate.js';
 export * from './paths.js';
 export * from './fundamentals.js';
 export { curatedEvents } from './curated/events.js';
+export * from './synthetic-writer.js';

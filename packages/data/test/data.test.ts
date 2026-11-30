@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BenchmarkRunner, PointInTimeView, Simulation, buildReport, buildWeeklyReview, makeConfig, defaultBenchmarks } from '@tradingsim/engine';
 import { SqliteMarketData, computeMetrics, generateSynthetic, SYNTHETIC_BENCHMARKS, SYNTHETIC_MARKET_IDS } from '../src/index.js';
-import { writeSynthetic } from '../src/cli.js';
+import { writeSynthetic } from '../src/synthetic-writer.js';
 import { parseYahooChart } from '../src/providers/yahoo.js';
 import { parseTiingo } from '../src/providers/tiingo.js';
 import { parseLocalCSV } from '../src/providers/csv.js';
