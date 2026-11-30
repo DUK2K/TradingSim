@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { HashRouter, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { api } from './api';
+import { api, storageWarning } from './api';
 import { OrderTicket } from './components/OrderTicket';
 import { TermDrawer } from './components/Term';
 import { Badge, Loading } from './components/ui';
@@ -159,6 +159,7 @@ function Shell() {
       <div className="main">
         <TopBar />
         <main className="content">
+          {storageWarning() && <div className="banner warn small" role="alert">{storageWarning()}</div>}
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/dashboard" element={need(<Dashboard />)} />

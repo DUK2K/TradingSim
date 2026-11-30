@@ -34,6 +34,10 @@ npm run typecheck
 npm run build && npm run test:e2e
 ```
 
+```bash
+npm run build:standalone && npm run test:e2e:standalone
+```
+
 `npm run test:e2e -- --screenshots DIR` also saves screenshots of each page.
 
 ## Coverage map
@@ -62,6 +66,8 @@ npm run build && npm run test:e2e
 | Journal immutability and predictions | `margin-pit-determinism.test.ts` |
 | Mystery mode | `server.test.ts` — dates shifted, years masked, masked ids and dates accepted in requests; presenter aliases full, short and first-word names and tickers, writes embedded dates as "Year N", drops accession numbers and source URLs |
 | Weekly reviews | `server.test.ts` — compact review list, single review by week (with symbols), 404 for missing weeks; `accounting.test.ts` — order descriptions, delisting events only for exposed players |
+| Browser-only build | `server.test.ts` — the in-process dispatcher serves the same routes, status codes, error shapes, decoded ids and download headers as the HTTP server; `scripts/e2e-standalone.ts` — static build served under a sub-path: first visit generates the market, a game is played, survives a reload, is exported as a download and re-imported with replay verification, every page renders, and a second browser profile starts empty |
+| Launcher | Checked manually: first start (install, build, start, open browser), second start while running (opens the running instance), stopping the launcher stops the server |
 | UI | `scripts/e2e-smoke.ts` — a full short game through every page, then workflows: amending (including a validation error) and cancelling orders, exercising a long put through the confirmation dialog and seeing it in the next review, save slot and continuing from it, export → import with verification → compare, a portfolio-manager mandate limit in the order ticket, the hints toggle and light mode |
 
 ## Known gaps

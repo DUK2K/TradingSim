@@ -1,7 +1,7 @@
 /** Thin client for the TradingSim API (local Node server, or the in-page engine in the standalone build). */
 import { transport } from '@transport';
 
-export { standalone } from '@transport';
+export { standalone, storageWarning } from '@transport';
 
 export class ApiError extends Error {
   constructor(

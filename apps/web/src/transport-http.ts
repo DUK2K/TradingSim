@@ -8,6 +8,11 @@ export interface TransportResponse {
 /** True in the browser-only build, where the game server runs inside the page. */
 export const standalone = false;
 
+/** Set when games cannot be saved (only possible in the browser-only build). */
+export function storageWarning(): string | undefined {
+  return undefined;
+}
+
 export async function transport(method: string, url: string, body?: unknown): Promise<TransportResponse> {
   const res = await fetch(url, {
     method,

@@ -12,6 +12,7 @@ The repository started empty. The development environment provides Node.js 22
 | Financial arithmetic | `decimal.js` | Arbitrary-precision decimals with explicit rounding modes; no binary floating point in the ledger |
 | Storage | SQLite through Node's built-in `node:sqlite` | Local-first, zero native build steps, one file per dataset and one for user data |
 | Server | Fastify on `localhost` | Enforces point-in-time access on the server side so the browser never holds future data |
+| Browser-only build | The same server code in a Web Worker, SQLite as WebAssembly (`sql.js`), IndexedDB | Lets anyone play from a static web page with no installation (§11) |
 | UI | React + Vite | Fast local development, component model fits an information-dense terminal |
 | Charts | TradingView Lightweight Charts (Apache-2.0) | Candlesticks, volume, crosshair, zoom/pan and markers out of the box |
 | Validation | `zod` | Request validation and session-log import validation |
@@ -26,10 +27,13 @@ packages/
   engine/   Pure simulation core (no Node APIs, no I/O)
   data/     Dataset format, SQLite reader, provider adapters, ingestion CLI,
             synthetic training market generator, curated educational events
-  server/   Fastify API, game/session manager, persistence, research services
+  server/   REST routes, game/session manager, persistence, research services;
+            Fastify adapter for Node
 apps/
   web/      React brokerage interface
-scripts/    Dev runner and end-to-end smoke test
+    standalone/  Browser-only build: Web Worker server, Node module shims
+scripts/    Launcher, dev runner, end-to-end tests
+.github/    GitHub Pages deployment of the browser-only build
 data/       Local datasets, caches and user data (git-ignored)
 ```
 
@@ -163,6 +167,7 @@ All game endpoints are scoped to a game and answer as of its decision point.
 |---|---|
 | `GET /api/datasets` | Installed datasets and coverage |
 | `GET/POST /api/profiles` | Local profiles |
+| `GET /api/health`, `GET /api/presets` | Server check; game presets, durations and scenarios |
 | `GET/POST /api/games`, `GET/DELETE /api/games/:id` | List, create (from preset or config), load, delete |
 | `GET /api/games/:id/state` | Account, positions, orders, date, market overview |
 | `POST /api/games/:id/orders/preview`, `POST /api/games/:id/orders` | Order preview (costs, buying-power impact, warnings) and submission |
@@ -200,3 +205,33 @@ All game endpoints are scoped to a game and answer as of its decision point.
 - **Game modes** are configuration plus optional rule checks.
 - **Online play** can be added by uploading verified session logs; profiles
   already have stable ids and the log format is versioned.
+
+## 11. Ways to run
+
+| | Local app (`npm start`, start files) | Browser-only build (`npm run build:standalone`) |
+|---|---|---|
+| Where the server code runs | Node.js process (Fastify) on `127.0.0.1` | Web Worker inside the page |
+| SQLite | `node:sqlite` | `sql.js` (WebAssembly) through a `node:sqlite`-compatible shim |
+| User data | `data/userdata/userdata.sqlite` | IndexedDB of the browser, saved after every change |
+| Datasets | Synthetic, plus historical datasets built locally | Synthetic only, generated in the browser and cached per build |
+| Hosting | The player's computer | Any static host; GitHub Pages via `.github/workflows/pages.yml` |
+
+Both use the same route table (`packages/server/src/routes.ts`): Fastify
+serves it over HTTP, and `createDispatcher` serves it in-process in the
+worker with identical parameter decoding, JSON serialisation and error shapes.
+The UI talks to either through one `transport` function chosen at build time
+(`@transport` alias in `apps/web/vite.config.ts`). For the worker, Vite
+aliases `node:sqlite`, `node:fs`, `node:path`, `node:url` and `node:crypto`
+to small shims in `apps/web/standalone/shims/` backed by an in-memory file
+map, so the dataset registry, dataset writer and user store run unchanged.
+The worker handles requests one at a time and saves the user database to
+IndexedDB before answering any change; if the browser refuses storage, play
+continues with a warning that games will not be kept.
+
+The point-in-time guarantee is unchanged in the browser-only build in terms
+of what the interface shows: the engine still answers every request as of
+the decision point. The synthetic dataset itself, however, is in the page's
+memory, so a player using developer tools could read future synthetic prices;
+this matters only for competitive play, which relies on replay-verified
+session logs rather than on hiding data.
+

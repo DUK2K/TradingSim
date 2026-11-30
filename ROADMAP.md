@@ -73,6 +73,8 @@ numbers, and usable in the app. **Partial** — usable, with the listed gaps.
 | Versioned JSON session logs, CSV exports | Done | |
 | Import with replay verification; comparison and fair ranking rules | Done | Ranking only for verified logs with identical rules, dataset and engine versions |
 | End-of-game report with transparent educational score | Done | |
+| Browser-only version (static site, GitHub Pages) | Done | Synthetic market only; games saved per browser; export/import session logs to move them |
+| One-step local start (double-click files, `npm start` opens the browser) | Done | Windows, macOS and Linux start files; needs Node.js 22.13+ |
 | Online accounts and leaderboards | Planned | Architecture keeps profiles and logs portable |
 
 ## Phase 7 — Validation, optimisation, refinement

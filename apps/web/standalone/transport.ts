@@ -10,8 +10,15 @@ export const standalone = true;
 const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
 const pending = new Map<number, (r: WorkerResponse) => void>();
 let seq = 0;
+let storage: string | undefined;
+
+/** Set when the in-page engine cannot save games in this browser. */
+export function storageWarning(): string | undefined {
+  return storage;
+}
 
 worker.onmessage = (ev: MessageEvent<WorkerResponse>) => {
+  storage = ev.data.storage;
   pending.get(ev.data.id)?.(ev.data);
   pending.delete(ev.data.id);
 };

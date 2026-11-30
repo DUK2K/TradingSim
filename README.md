@@ -12,36 +12,44 @@ held up.
 
 ## How to play
 
-**In your browser (no installation).** Once GitHub Pages is enabled for this
-repository (Settings → Pages → Source: *GitHub Actions*), the workflow in
-`.github/workflows/pages.yml` publishes the browser version at
-<https://duk2k.github.io/TradingSim/> on every push. Share that link: each
-player's profiles and games are saved in their own browser, nothing is sent to
-a server. The browser version includes the synthetic training market only
-(real market data cannot be published because of provider licences); export a
-session log from Settings to back up or move a game.
+### Option 1 — in a web browser (nothing to install)
 
-**On your computer (adds real market history).** Install Node.js 22.13 or
-later, then follow *Quick start* below. To build the browser version yourself:
-`npm run build:standalone`, then serve `apps/web/dist-standalone/` from any
-static web host.
+Open **<https://duk2k.github.io/TradingSim/>** and share the link with anyone.
+The whole simulator runs inside the page: profiles and games are saved in each
+player's own browser, on that device only, and nothing is sent to a server.
 
-## Quick start
+- Includes the **synthetic training market** (fictional companies, labelled
+  everywhere). Real market data cannot be published because of provider
+  licences; for real market history use option 2.
+- To back up a game or move it to another browser or computer, export its
+  session log (Settings → *Complete session log*) and import it on the
+  *Compare players* page.
+- Clearing the browser's site data, or a private window, removes saved games.
 
-Requirements: **Node.js 22.13 or later** (uses the built-in `node:sqlite`).
+The site is published by `.github/workflows/pages.yml` on every push, once
+GitHub Pages is enabled for the repository (Settings → Pages → Source:
+*GitHub Actions*). To host it elsewhere, run `npm run build:standalone` and
+upload `apps/web/dist-standalone/` to any static web host.
 
-```bash
-npm install
-```
+### Option 2 — on your own computer (adds real market history)
 
-```bash
-npm start
-```
+1. Install **Node.js 22.13 or later** (the LTS version from
+   <https://nodejs.org/>).
+2. Download this repository (*Code → Download ZIP* on GitHub, then unzip it)
+   or clone it.
+3. Start TradingSim:
+   - **Windows:** double-click `Start TradingSim.bat`.
+   - **macOS:** double-click `Start TradingSim.command` (the first time,
+     right-click → *Open* if macOS warns about an unidentified developer).
+   - **Linux or a terminal:** run `./start.sh`, or `npm start`.
 
-Open <http://127.0.0.1:5174>. A deterministic **synthetic training market**
-(fictional companies, labelled synthetic everywhere) is generated on first run,
-so the app works offline immediately. Create a profile, choose **New game**,
-and start with the *Beginner academy*.
+The first start installs dependencies (needs internet, about a minute); later
+starts take a few seconds. TradingSim opens in your browser at
+<http://127.0.0.1:5174>; keep the window that started it open while you play
+and close it to stop. Games are saved in `data/userdata/` inside the folder.
+
+Then create a profile, choose **New game**, and start with the *Beginner
+academy*. To add real market history, build a dataset as described next.
 
 ## Historical data
 
@@ -86,6 +94,10 @@ npm run typecheck
 
 ```bash
 npm run build && npm run test:e2e   # Playwright smoke test of the UI
+```
+
+```bash
+npm run build:standalone && npm run test:e2e:standalone   # browser-only build
 ```
 
 ## What is implemented
