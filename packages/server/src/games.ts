@@ -231,7 +231,7 @@ export class GameManager {
     this.store.db.transaction(() => {
       this.store.db.run(
         'INSERT INTO games (id, profile_id, title, mode, dataset_id, dataset_version, engine_version, config, status, decision_date, week_index, state_hash, command_count, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        config.id, input.profileId, config.title, config.mode, config.datasetId, config.datasetVersion, ENGINE_VERSION, JSON.stringify(config), sim.state.status, sim.state.decisionDate, 0, sim.hash(), 0, ts, ts,
+        config.id, input.profileId, config.title, config.mode, config.datasetId, config.datasetVersion, ENGINE_VERSION, JSON.stringify(sim.state.config), sim.state.status, sim.state.decisionDate, 0, sim.hash(), 0, ts, ts,
       );
       this.writeSnapshot(config.id, 'auto', null, sim, bench);
     });
@@ -354,12 +354,13 @@ export class GameManager {
     }
     const added = g.sim.state.commands.slice(before);
     const ts = now();
+    const hash = g.sim.hash();
     this.store.db.transaction(() => {
       for (const c of added) {
         this.store.db.run('INSERT INTO game_commands (game_id, seq, sim_date, week_index, type, payload, issued_at) VALUES (?,?,?,?,?,?,?)', id, c.seq, c.date, c.weekIndex, c.type, JSON.stringify(c.payload), ts);
       }
-      this.store.db.run('UPDATE games SET status = ?, decision_date = ?, week_index = ?, state_hash = ?, command_count = ?, updated_at = ? WHERE id = ?', g.sim.state.status, g.sim.state.decisionDate, g.sim.state.weekIndex, g.sim.hash(), g.sim.state.counters.cmd, ts, id);
-      if (type === 'advance') this.writeSnapshot(id, 'auto', null, g.sim, g.bench);
+      this.store.db.run('UPDATE games SET status = ?, decision_date = ?, week_index = ?, state_hash = ?, command_count = ?, updated_at = ? WHERE id = ?', g.sim.state.status, g.sim.state.decisionDate, g.sim.state.weekIndex, hash, g.sim.state.counters.cmd, ts, id);
+      if (type === 'advance') this.writeSnapshot(id, 'auto', null, g.sim, g.bench, hash);
     });
     g.row = this.row(id);
     void type;
@@ -377,20 +378,31 @@ export class GameManager {
     });
   }
 
-  reviews(id: string) {
+  /** Compact list of reviews (week, dates, portfolio change) for navigation. */
+  reviewIndex(id: string) {
     this.row(id);
-    return this.store.db.all<{ week_index: number; review: string }>('SELECT week_index, review FROM game_reviews WHERE game_id = ? ORDER BY week_index', id).map((r) => JSON.parse(r.review) as WeeklyReview);
+    return this.store.db.all<{ week_index: number; review: string }>('SELECT week_index, review FROM game_reviews WHERE game_id = ? ORDER BY week_index', id).map((r) => {
+      const v = JSON.parse(r.review) as WeeklyReview;
+      return { weekIndex: v.weekIndex, from: v.sessions[0] ?? v.from, to: v.to, changePct: v.portfolio.changePct, fills: v.fills.length };
+    });
+  }
+
+  review(id: string, week: number): WeeklyReview {
+    this.row(id);
+    const r = this.store.db.get<{ review: string }>('SELECT review FROM game_reviews WHERE game_id = ? AND week_index = ?', id, week);
+    if (!r) throw new GameError(404, 'not_found', `No review for week ${week}`);
+    return JSON.parse(r.review) as WeeklyReview;
   }
 
   // ---------------------------------------------------------------------------
   // Saves
   // ---------------------------------------------------------------------------
 
-  private writeSnapshot(id: string, kind: 'auto' | 'slot', name: string | null, sim: Simulation, bench: BenchmarkRunner) {
+  private writeSnapshot(id: string, kind: 'auto' | 'slot', name: string | null, sim: Simulation, bench: BenchmarkRunner, knownHash?: string) {
     if (kind === 'auto') this.store.db.run("DELETE FROM game_snapshots WHERE game_id = ? AND kind = 'auto'", id);
     this.store.db.run(
       'INSERT INTO game_snapshots (game_id, kind, slot_name, created_at, sim_date, week_index, state, bench, state_hash, command_count) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      id, kind, name, now(), sim.state.decisionDate, sim.state.weekIndex, sim.serialize(), JSON.stringify(bench.serialize()), sim.hash(), sim.state.counters.cmd,
+      id, kind, name, now(), sim.state.decisionDate, sim.state.weekIndex, sim.serialize(), JSON.stringify(bench.serialize()), knownHash ?? sim.hash(), sim.state.counters.cmd,
     );
   }
 

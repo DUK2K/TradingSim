@@ -67,8 +67,8 @@ export default function Report() {
       </Card>
       <h2>3. Decisions</h2>
       <div className="grid g3">
-        <Card title="Best trades"><table><tbody>{d.bestTrades.map((t: any, i: number) => <tr key={i}><td>{t.symbol}</td><td className="small">{fmtDate(t.date)}</td><td className={`num ${cls(t.pnl)}`}>{money(t.pnl)}</td></tr>)}</tbody></table></Card>
-        <Card title="Worst trades"><table><tbody>{d.worstTrades.map((t: any, i: number) => <tr key={i}><td>{t.symbol}</td><td className="small">{fmtDate(t.date)}</td><td className={`num ${cls(t.pnl)}`}>{money(t.pnl)}</td></tr>)}</tbody></table></Card>
+        <Card title="Best trades">{d.bestTrades.length === 0 && <p className="muted small">{d.trades.closedTrades === 0 ? 'No positions were closed.' : 'No closed trade made a profit.'}</p>}<table><tbody>{d.bestTrades.map((t: any, i: number) => <tr key={i}><td>{t.symbol}</td><td className="small">{fmtDate(t.date)}</td><td className={`num ${cls(t.pnl)}`}>{money(t.pnl)}</td></tr>)}</tbody></table></Card>
+        <Card title="Worst trades">{d.worstTrades.length === 0 && <p className="muted small">{d.trades.closedTrades === 0 ? 'No positions were closed.' : 'No closed trade made a loss.'}</p>}<table><tbody>{d.worstTrades.map((t: any, i: number) => <tr key={i}><td>{t.symbol}</td><td className="small">{fmtDate(t.date)}</td><td className={`num ${cls(t.pnl)}`}>{money(t.pnl)}</td></tr>)}</tbody></table></Card>
         <Card title="Journal and predictions">
           <dl className="kv-list">
             <dt>Journal entries</dt><dd>{d.journal.entries}</dd>

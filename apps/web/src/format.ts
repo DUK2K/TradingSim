@@ -25,6 +25,17 @@ export function fmtMonth(d: string): string {
   return `${MONTHS[+d.slice(5, 7) - 1]} ${mystery ? `Y${y - 1999}` : y}`;
 }
 
+/** Reference period of an economic observation ("Nov 2006", "Q3 2006", or a date for daily series). */
+export function fmtPeriod(d: string, frequency: string): string {
+  if (frequency === 'monthly') return fmtMonth(d);
+  if (frequency === 'quarterly') {
+    const y = +d.slice(0, 4);
+    return `Q${Math.floor((+d.slice(5, 7) - 1) / 3) + 1} ${mystery ? `Y${y - 1999}` : y}`;
+  }
+  if (frequency === 'annual') return mystery ? `Year ${+d.slice(0, 4) - 1999}` : d.slice(0, 4);
+  return fmtDate(d);
+}
+
 const num = (x: unknown) => (typeof x === 'string' ? Number(x) : (x as number));
 
 export function money(x: unknown, dp = 2): string {
@@ -50,14 +61,16 @@ export function price(x: unknown): string {
 export function pct(x: unknown, dp = 2, signed = true): string {
   const v = num(x);
   if (x === null || x === undefined || !Number.isFinite(v)) return '—';
-  const s = (v * 100).toFixed(dp);
-  return `${signed && v > 0 ? '+' : ''}${s.replace('-', '−')} %`;
+  let s = (v * 100).toFixed(dp);
+  if (Number(s) === 0) s = (0).toFixed(dp);
+  return `${signed && Number(s) > 0 ? '+' : ''}${s.replace('-', '−')} %`;
 }
 
 export function n(x: unknown, dp = 2): string {
   const v = num(x);
   if (x === null || x === undefined || !Number.isFinite(v)) return '—';
-  return v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const out = v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  return /^-0(\.0+)?$/.test(out) ? out.slice(1) : out.replace('-', '−');
 }
 
 export function qty(x: unknown): string {

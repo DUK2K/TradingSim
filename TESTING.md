@@ -17,7 +17,7 @@
   and fails if any is later than the decision point (except fields that are
   schedules known in advance, such as expirations).
 - A Playwright smoke script drives the built UI through a full short game and
-  fails on any page or console error.
+  the main trading workflows, and fails on any page or console error.
 - A mechanic is only marked *Done* in ROADMAP.md when it has such tests.
 
 ## Running
@@ -53,15 +53,16 @@ npm run build && npm run test:e2e
 | Options pricing, expiry, exercise, assignment, levels, spreads | `options-futures.test.ts`, `advanced.test.ts` |
 | Futures daily settlement and expiry | `options-futures.test.ts` |
 | Benchmark calculations | `options-futures.test.ts` — buy-and-hold with DRIP, cash, T-bills, 60/40 quarterly rebalance |
-| Performance metrics | `options-futures.test.ts` — returns, drawdowns, Sharpe on a known series, short-sample warnings, trade stats; `data.test.ts` — full-year report |
+| Performance metrics | `options-futures.test.ts` — returns, drawdowns, Sharpe on a known series, Sharpe withheld for near-riskless series, short-sample warnings, trade stats; `accounting.test.ts` — best/worst trades only list winners/losers; `data.test.ts` — full-year report |
 | Historical information availability | `margin-pit-determinism.test.ts` — vintages, listing dates, hidden delistings, scheduled vs unscheduled events; `server.test.ts` — endpoint date sweep |
 | Prevention of future data leakage | `margin-pit-determinism.test.ts` — identical state hash and previews when only future data differ; `server.test.ts` |
 | Deterministic replay | `margin-pit-determinism.test.ts` — same inputs → same hash, replay from command log, snapshot round-trip and continuation; `data.test.ts` — deterministic synthetic generation |
 | Saving, loading, importing, exporting | `server.test.ts` — restart reload, save-slot branching, JSON export → import verified by replay, tampered logs detected, corrupted files rejected, CSV export, fair comparison and ranking rules |
 | Provider parsing | `data.test.ts` — Yahoo un-adjustment, Tiingo split factors, CSV validation, FRED CSV and ALFRED vintages, SEC XBRL facts |
 | Journal immutability and predictions | `margin-pit-determinism.test.ts` |
-| Mystery mode | `server.test.ts` — dates shifted, years masked, masked ids and dates accepted in requests |
-| UI | `scripts/e2e-smoke.ts` |
+| Mystery mode | `server.test.ts` — dates shifted, years masked, masked ids and dates accepted in requests; presenter aliases full, short and first-word names and tickers, writes embedded dates as "Year N", drops accession numbers and source URLs |
+| Weekly reviews | `server.test.ts` — compact review list, single review by week (with symbols), 404 for missing weeks; `accounting.test.ts` — order descriptions, delisting events only for exposed players |
+| UI | `scripts/e2e-smoke.ts` — a full short game through every page, then workflows: amending (including a validation error) and cancelling orders, exercising a long put through the confirmation dialog and seeing it in the next review, save slot and continuing from it, export → import with verification → compare, a portfolio-manager mandate limit in the order ticket, the hints toggle and light mode |
 
 ## Known gaps
 

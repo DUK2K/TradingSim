@@ -366,6 +366,11 @@ marked unavailable for that period instead of being approximated.
 - Volatility = sample standard deviation of daily returns × √252.
 - Sharpe = mean(r − r_f) / sd(r − r_f) × √252 with daily r_f from the 3-month
   T-bill rate (actual/360). Sortino uses downside deviation of excess returns.
+  Both are withheld (shown as "—", with a note) when the annualised volatility
+  of excess returns is below 0.5 %: for cash-like series the ratio divides by
+  almost nothing and says nothing about skill.
+- Best and worst trades in the report list only closed trades with a gain and
+  with a loss respectively, so a game without losing trades shows no worst trades.
   Calmar = annualised return / |max drawdown|, only when annualised return is shown.
 - Beta and alpha against the selected benchmark by OLS on daily excess returns;
   alpha annualised. Requires at least 60 sessions.
@@ -393,10 +398,22 @@ marked unavailable for that period instead of being approximated.
 ## 15. Mystery mode presentation
 
 All dates sent to the browser are shifted by a whole number of weeks so the
-start falls in "Year 1" (weekdays are preserved), four-digit years in text are
-replaced by "[year]", and on historical datasets stock names and tickers are
-replaced by neutral aliases. The shift happens on the server; the engine and
-saved games use real dates.
+start falls in "Year 1" (weekdays are preserved). Dates written inside text are
+shifted the same way and written as "11 Jan Year 1"; other four-digit years in
+text (including series units such as "index 2017=100") are replaced by
+"[year]". On historical datasets stock names (full name, short name and a
+distinctive first word) and tickers are replaced by neutral aliases such as
+"Financials company OF2" (FIN-OF2). Fields whose values embed real dates and
+cannot be shifted — SEC accession numbers, file numbers and source URLs — are
+not sent at all. The shift happens on the server; the engine and saved games
+use real dates.
+
+Mystery mode prevents recognising the period from dates and names. It does not
+remove the news itself: a well-known event in an educational summary (for
+example a government rescue of a named institution) or the absence of a data
+series that started later can still reveal the period to a reader who knows
+market history. ETFs and funds keep their real names because they reveal
+little on their own.
 
 ## 16. Known limitations
 

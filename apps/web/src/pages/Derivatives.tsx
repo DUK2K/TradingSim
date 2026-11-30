@@ -14,7 +14,7 @@ interface Leg extends PayoffLeg {
 }
 
 export default function Derivatives() {
-  const { game, refreshKey, openTicket } = useApp();
+  const { game, refreshKey, openTicket, canTrade } = useApp();
   const [sp, setSp] = useSearchParams();
   const cfg = game!.config;
   const [tab, setTab] = useState<'options' | 'futures'>(cfg.optionsLevel > 0 ? 'options' : 'futures');
@@ -45,18 +45,21 @@ export default function Derivatives() {
             </div>
           </Card>
           {chain.loading && !chain.data ? <Loading label="Pricing the chain…" /> : chain.error ? <ErrorBox error={chain.error} /> : chain.data && (
-            <Card flush title={<>Chain (calls left, puts right) · <Term id="iv">model vol</Term> {pct(chain.data.chains[0].rows.find((r: any) => r.call)?.call.iv, 0, false)}</>}>
+            <Card flush title={<>Chain · <Term id="iv">model vol</Term> {pct(chain.data.chains[0].rows.find((r: any) => r.call)?.call.iv, 0, false)}</>}>
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th className="num">Bid</th><th className="num">Ask</th><th className="num"><Term id="delta">Δ</Term></th><th className="num"><Term id="theta">Θ/day</Term></th><th></th><th className="num"><Term id="strike">Strike</Term></th><th></th><th className="num">Bid</th><th className="num">Ask</th><th className="num">Δ</th><th className="num"><Term id="vega">Vega</Term></th><th></th></tr></thead>
+                  <thead>
+                    <tr><th colSpan={6} style={{ textAlign: 'center' }}>Calls</th><th></th><th colSpan={6} style={{ textAlign: 'center' }}>Puts</th></tr>
+                    <tr><th className="num"><Term id="vega">Vega</Term></th><th className="num"><Term id="theta">Theta/day</Term></th><th className="num"><Term id="delta">Delta</Term></th><th className="num">Bid</th><th className="num">Ask</th><th></th><th className="num"><Term id="strike">Strike</Term></th><th></th><th className="num">Bid</th><th className="num">Ask</th><th className="num">Delta</th><th className="num">Theta/day</th><th className="num">Vega</th></tr>
+                  </thead>
                   <tbody>
                     {chain.data.chains[0].rows.map((r: any) => (
                       <tr key={r.strike} style={{ background: r.call?.moneyness === 'ATM' ? 'var(--panel-2)' : undefined }}>
-                        <td className="num">{price(r.call?.bid)}</td><td className="num">{price(r.call?.ask)}</td><td className="num">{n(r.call?.delta, 2)}</td><td className="num">{n(r.call?.theta, 3)}</td>
-                        <td><button className="small" onClick={() => openTicket({ instrumentId: r.call.id, action: 'buy' })}>Buy</button> <button className="small" onClick={() => openTicket({ instrumentId: r.call.id, action: 'short' })}>Write</button> <button className="small ghost" title="Add to payoff" onClick={() => addLeg(r, 'C', 1)}>+</button></td>
+                        <td className="num">{n(r.call?.vega, 3)}</td><td className="num">{n(r.call?.theta, 3)}</td><td className="num">{n(r.call?.delta, 2)}</td><td className="num">{n(r.call?.bid, 2)}</td><td className="num">{n(r.call?.ask, 2)}</td>
+                        <td className="nowrap">{canTrade && <><button className="small" onClick={() => openTicket({ instrumentId: r.call.id, action: 'buy' })}>Buy</button> <button className="small" onClick={() => openTicket({ instrumentId: r.call.id, action: 'short' })}>Write</button> </>}<button className="small ghost" title="Add to payoff" onClick={() => addLeg(r, 'C', 1)}>+</button></td>
                         <td className="num"><b>{r.strike}</b><div className="small muted">{r.call?.moneyness === 'ITM' ? 'call ITM' : r.put?.moneyness === 'ITM' ? 'put ITM' : 'ATM'}</div></td>
-                        <td><button className="small" onClick={() => openTicket({ instrumentId: r.put.id, action: 'buy' })}>Buy</button> <button className="small" onClick={() => openTicket({ instrumentId: r.put.id, action: 'short' })}>Write</button> <button className="small ghost" title="Add to payoff" onClick={() => addLeg(r, 'P', 1)}>+</button></td>
-                        <td className="num">{price(r.put?.bid)}</td><td className="num">{price(r.put?.ask)}</td><td className="num">{n(r.put?.delta, 2)}</td><td className="num">{n(r.put?.vega, 3)}</td><td></td>
+                        <td className="nowrap">{canTrade && <><button className="small" onClick={() => openTicket({ instrumentId: r.put.id, action: 'buy' })}>Buy</button> <button className="small" onClick={() => openTicket({ instrumentId: r.put.id, action: 'short' })}>Write</button> </>}<button className="small ghost" title="Add to payoff" onClick={() => addLeg(r, 'P', 1)}>+</button></td>
+                        <td className="num">{n(r.put?.bid, 2)}</td><td className="num">{n(r.put?.ask, 2)}</td><td className="num">{n(r.put?.delta, 2)}</td><td className="num">{n(r.put?.theta, 3)}</td><td className="num">{n(r.put?.vega, 3)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -98,7 +101,7 @@ export default function Derivatives() {
             { key: 'm', label: 'Multiplier', render: (f: any) => `$${f.multiplier}`, num: true },
             { key: 'n', label: 'Notional', render: (f: any) => money(f.notional, 0), num: true },
             { key: 'im', label: 'Initial / maint. margin', render: (f: any) => `${money(f.initialMargin, 0)} / ${money(f.maintenanceMargin, 0)}`, num: true },
-            { key: 'x', label: '', render: (f: any) => <span className="row"><button className="small buy" onClick={() => openTicket({ instrumentId: f.id, action: 'buy' })}>Long</button><button className="small sell" onClick={() => openTicket({ instrumentId: f.id, action: 'short' })}>Short</button></span> },
+            { key: 'x', label: '', render: (f: any) => canTrade && <span className="row"><button className="small buy" onClick={() => openTicket({ instrumentId: f.id, action: 'buy' })}>Long</button><button className="small sell" onClick={() => openTicket({ instrumentId: f.id, action: 'short' })}>Short</button></span> },
           ]} />
           <p className="small muted" style={{ padding: '6px 14px' }}>{futures.data.notes.join(' ')} Gains and losses are settled to cash every session (<Term id="mark-to-market">daily settlement</Term>); contracts are cash-settled at expiry. To keep exposure, <Term id="roll">roll</Term> by closing the front contract and opening the next.</p>
         </Card>

@@ -7,7 +7,7 @@ import { useApp } from '../context';
 import { cls, fmtDate, money, pct, price, qty } from '../format';
 
 export default function Dashboard() {
-  const { game, refreshKey, openTicket } = useApp();
+  const { game, refreshKey, openTicket, canTrade } = useApp();
   const nav = useNavigate();
   const st = useAsync<any>(() => api.get(`/api/games/${game!.id}/state`), [game!.id, refreshKey]);
   if (st.loading && !st.data) return <Loading />;
@@ -27,7 +27,7 @@ export default function Dashboard() {
         <Card><Stat label={<Term id="buying-power">Buying power</Term>} value={money(a.buyingPower)} sub={Number(a.reserved) > 0 ? `${money(a.reserved)} reserved by orders` : a.accountType === 'margin' ? 'Margin account' : 'Cash account'} /></Card>
         <Card><Stat label="Invested (long)" value={money(a.longValue)} sub={Number(a.shortValue) > 0 ? `Short ${money(a.shortValue)}` : `${d.positions.length} positions`} /></Card>
         <Card><Stat label={<Term id="leverage">Gross leverage</Term>} value={`${Number(a.leverage ?? 0).toFixed(2)}×`} sub={a.accountType === 'margin' ? `Maint. req. ${money(a.maintenanceRequirement)}` : 'No borrowing'} /></Card>
-        <Card><Stat label="Income / costs" value={<span className={cls(Number(a.dividends) + Number(a.interest) - Number(a.commissions) - Number(a.fees))}>{money(Number(a.dividends) + Number(a.interest))}</span>} sub={`Costs ${money(Number(a.commissions) + Number(a.fees))}`} /></Card>
+        <Card><Stat label="Income / costs" value={<span className={Number(a.dividends) + Number(a.interest) > 0 ? 'pos' : ''}>{money(Number(a.dividends) + Number(a.interest))}</span>} sub={`Costs ${money(Number(a.commissions) + Number(a.fees) + Number(a.borrowFees) + Number(a.marginInterest))}`} /></Card>
       </div>
       <div className="grid g3">
         <Card title="Portfolio value" className="span2" actions={<a href="#/analytics" className="small">Performance →</a>}>
@@ -71,7 +71,7 @@ export default function Dashboard() {
             { key: 'v', label: 'Market value', render: (p: any) => money(p.marketValue), num: true, sort: (p: any) => Number(p.marketValue) },
             { key: 'u', label: 'Unrealised P&L', render: (p: any) => <span className={cls(p.unrealizedPnl)}>{money(p.unrealizedPnl)} <span className="small">{pct(p.unrealizedPct, 1)}</span></span>, num: true, sort: (p: any) => Number(p.unrealizedPnl) },
             { key: 'w', label: 'Weight', render: (p: any) => pct(p.weight, 1, false), num: true, sort: (p: any) => p.weight },
-            { key: 't', label: '', render: (p: any) => <button className="small" onClick={(e) => { e.stopPropagation(); openTicket({ instrumentId: p.id, action: p.side === 'long' ? 'sell' : 'cover', quantity: String(Math.abs(Number(p.quantity))) }); }}>{p.side === 'long' ? 'Sell' : 'Cover'}</button> },
+            { key: 't', label: '', render: (p: any) => canTrade && <button className="small" onClick={(e) => { e.stopPropagation(); openTicket({ instrumentId: p.id, action: p.side === 'long' ? 'sell' : 'cover', quantity: String(Math.abs(Number(p.quantity))) }); }}>{p.side === 'long' ? 'Sell' : 'Cover'}</button> },
           ]}
         />
       </Card>

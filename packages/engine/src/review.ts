@@ -25,7 +25,7 @@ export interface WeeklyReview {
   market: Array<{ instrumentId: string; symbol: string; name: string; changePct: number }>;
   contributors: Array<{ instrumentId: string; symbol: string; pnl: number }>;
   detractors: Array<{ instrumentId: string; symbol: string; pnl: number }>;
-  fills: Fill[];
+  fills: Array<Fill & { symbol: string }>;
   unexecuted: Array<{ orderId: string; symbol: string; status: string; reason: string }>;
   working: Array<{ orderId: string; symbol: string; detail: string }>;
   costs: { commissions: number; fees: number; implicit: number };
@@ -40,7 +40,7 @@ export interface WeeklyReview {
   };
   events: SimEvent[];
   upcoming: Array<{ date: ISODate; title: string; type: string }>;
-  predictionsResolved: Prediction[];
+  predictionsResolved: Array<Prediction & { symbol: string }>;
   benchmarks: Array<{ label: string; changePct: number | null; available: boolean }>;
   news: NewsEvent[];
   newsCoverage: 'normal' | 'limited' | 'none';
@@ -68,9 +68,9 @@ export function buildWeeklyReview(
   const endSnap = st.daily[week.dailyRange[1] - 1];
   const startEquity = Number(week.startEquity);
   const endEquity = Number(week.endEquity);
-  const fills = st.fills.slice(week.fillRange[0], week.fillRange[1]);
   const events = st.events.slice(week.eventRange[0], week.eventRange[1]);
   const lookup = (id: string) => sim.instrument(id, view);
+  const fills = st.fills.slice(week.fillRange[0], week.fillRange[1]).map((f) => ({ ...f, symbol: lookup(f.instrumentId)?.symbol ?? f.instrumentId }));
 
   const market = marketIds
     .map((id) => {
@@ -130,7 +130,9 @@ export function buildWeeklyReview(
   for (const p of st.pendingDividends) upcoming.push({ date: p.payDate, title: `Dividend ${p.side === 'long' ? 'payment' : 'charge'}: ${lookup(p.instrumentId)?.symbol} $${p.amount.toFixed(2)}`, type: 'dividend' });
   upcoming.sort((a, b) => (a.date < b.date ? -1 : 1));
 
-  const predictionsResolved = st.predictions.filter((p) => p.outcome && p.outcome.resolvedAt === week.toDecision);
+  const predictionsResolved = st.predictions
+    .filter((p) => p.outcome && p.outcome.resolvedAt === week.toDecision)
+    .map((p) => ({ ...p, symbol: lookup(p.instrumentId)?.symbol ?? p.instrumentId }));
 
   const bench = benchmarks.map((b) => {
     if (!b.available) return { label: b.spec.label, changePct: null, available: false };
@@ -177,7 +179,12 @@ export function buildWeeklyReview(
 }
 
 export function describeOrder(o: Order): string {
-  const q = o.notional ? `$${o.notional.toFixed(2)}` : o.quantity.minus(o.filledQuantity).toString();
+  const remaining = o.quantity.minus(o.filledQuantity);
+  const q = o.notional
+    ? `$${o.notional.toFixed(2)} of`
+    : o.filledQuantity.gt(0) && remaining.gt(0) && (o.status === 'working' || o.status === 'partially_filled')
+      ? `${remaining.toString()} (of ${o.quantity.toString()})`
+      : o.quantity.toString();
   const t = { market: 'market', limit: `limit ${o.limitPrice?.toFixed(2)}`, stop: `stop ${o.stopPrice?.toFixed(2)}`, stop_limit: `stop ${o.stopPrice?.toFixed(2)} limit ${o.limitPrice?.toFixed(2)}`, trailing_stop: `trailing stop (level ${o.trailLevel?.toFixed(2)})` }[o.type];
   return `${o.action} ${q} ${t} ${o.tif.toUpperCase()}${o.gtdDate ? ' ' + o.gtdDate : ''}`;
 }
@@ -216,8 +223,8 @@ export function lessonsFor(r: WeeklyReview): Lesson[] {
   if (mkt && Math.abs(mkt.changePct) > 4) {
     add('volatility', 'Large market moves', `The broad market moved ${mkt.changePct.toFixed(1)} % this week. Large moves tend to cluster in time. Consider how your position sizes would behave if moves of this size continued in either direction.`);
   }
-  if (r.newsCoverage !== 'normal') {
-    add('information', 'Limited news coverage', 'Few verified news items exist in the dataset for this week. Price moves can happen without a clear headline; attributing them to a specific cause is often uncertain.');
+  if (r.newsCoverage === 'none' && mkt && Math.abs(mkt.changePct) >= 2) {
+    add('information', 'Moves without headlines', `The market moved ${mkt.changePct.toFixed(1)} % this week with no news items in the dataset. Prices often move without a clear cause; explanations offered afterwards are frequently guesses.`);
   }
   return out.slice(0, 4);
 }

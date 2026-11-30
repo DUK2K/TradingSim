@@ -383,7 +383,7 @@ export function macro(sim: Simulation) {
       latest: last ? { period: last.period, value: last.value, availableDate: last.availableDate } : null,
       previous: prev ? { period: prev.period, value: prev.value } : null,
       firstRelease: lastFirst && lastFirst.value !== last?.value ? lastFirst.value : null,
-      yoyChangePct: last && yearAgo && s.units.startsWith('index') ? r4((last.value / yearAgo.value - 1) * 100) : null,
+      yoyChangePct: last && yearAgo && s.units.startsWith('index') && (s.frequency === 'monthly' || s.frequency === 'quarterly') ? r4((last.value / yearAgo.value - 1) * 100) : null,
       spark: obs.slice(-(s.frequency === 'daily' ? 260 : 36)).map((o) => o.value),
     };
   });
@@ -411,7 +411,10 @@ export function calendar(sim: Simulation, days: number) {
   const start = addDays(sim.state.decisionDate, 1);
   const end = addDays(sim.state.decisionDate, Math.min(days, 120));
   const items: Array<{ date: ISODate; type: string; title: string; instrumentId?: string; seriesId?: string }> = view.calendarEvents(start, end).map((c) => ({ date: c.scheduledDate, type: c.type, title: c.title, instrumentId: c.instrumentId, seriesId: c.seriesId }));
+  // Corporate announcements only for instruments the player holds or has orders in.
+  const exposed = new Set<string>([...Object.keys(sim.state.positions), ...sim.state.orders.filter((o) => o.status === 'working' || o.status === 'partially_filled').map((o) => o.instrumentId)]);
   for (const a of view.announcedActions(undefined, days)) {
+    if (!exposed.has(a.instrumentId)) continue;
     const inst = view.instrument(a.instrumentId);
     if (!inst) continue;
     const title = a.type === 'split' ? `${inst.symbol}: ${a.ratioTo}-for-${a.ratioFrom} split (announced)` : a.type === 'cash_dividend' ? `${inst.symbol}: ex-dividend $${a.amount} (announced)` : `${inst.symbol}: delisting (${a.type === 'delisting' ? a.reason : ''})`;

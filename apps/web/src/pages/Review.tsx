@@ -8,21 +8,25 @@ import { cls, fmtDate, money, pct, price, qty } from '../format';
 export default function Review() {
   const { game, refreshKey } = useApp();
   const [sp, setSp] = useSearchParams();
-  const reviews = useAsync<any[]>(() => api.get(`/api/games/${game!.id}/reviews`), [game!.id, refreshKey]);
-  if (reviews.loading && !reviews.data) return <Loading />;
-  if (reviews.error) return <ErrorBox error={reviews.error} />;
-  const list = reviews.data ?? [];
-  if (!list.length) return <Card title="Weekly review"><p className="muted">Reviews appear after you advance the first week.</p></Card>;
-  const week = Number(sp.get('week') ?? list[list.length - 1].weekIndex);
-  const r = list.find((x) => x.weekIndex === week) ?? list[list.length - 1];
+  const index = useAsync<any[]>(() => api.get(`/api/games/${game!.id}/reviews`), [game!.id, refreshKey]);
+  const list = index.data ?? [];
+  const latest = list.length ? list[list.length - 1].weekIndex : 0;
+  const wanted = Number(sp.get('week') ?? latest);
+  const week = list.some((x) => x.weekIndex === wanted) ? wanted : latest;
+  const one = useAsync<any>(() => (week ? api.get(`/api/games/${game!.id}/reviews/${week}`) : Promise.resolve(null)), [game!.id, week, refreshKey]);
+  if ((index.loading && !index.data) || (one.loading && !one.data)) return <Loading />;
+  if (index.error) return <ErrorBox error={index.error} />;
+  if (one.error) return <ErrorBox error={one.error} />;
+  if (!list.length || !one.data) return <Card title="Weekly review"><p className="muted">Reviews appear after you advance the first week.</p></Card>;
+  const r = one.data;
   return (
     <div className="col">
       <div className="page-title">
         <h1>Week {r.weekIndex} review <span className="muted small">{fmtDate(r.sessions[0])} – {fmtDate(r.to)}</span></h1>
         <div className="row">
           <button className="small" disabled={r.weekIndex <= 1} onClick={() => setSp({ week: String(r.weekIndex - 1) })}>◂ Previous</button>
-          <select value={r.weekIndex} onChange={(e) => setSp({ week: e.target.value })}>{list.map((x) => <option key={x.weekIndex} value={x.weekIndex}>Week {x.weekIndex}</option>)}</select>
-          <button className="small" disabled={r.weekIndex >= list[list.length - 1].weekIndex} onClick={() => setSp({ week: String(r.weekIndex + 1) })}>Next ▸</button>
+          <select value={r.weekIndex} onChange={(e) => setSp({ week: e.target.value })}>{list.map((x) => <option key={x.weekIndex} value={x.weekIndex}>Week {x.weekIndex} ({x.changePct >= 0 ? '+' : ''}{x.changePct.toFixed(2)} %)</option>)}</select>
+          <button className="small" disabled={r.weekIndex >= latest} onClick={() => setSp({ week: String(r.weekIndex + 1) })}>Next ▸</button>
         </div>
       </div>
       <p className="small muted">Only information available by the end of this week is used here — nothing about later weeks. Relationships between news and prices are possible explanations, not certainties.</p>
@@ -60,7 +64,7 @@ export default function Review() {
       <Card title="Executed orders" flush>
         <DataTable rows={r.fills} empty="No executions this week." columns={[
           { key: 'd', label: 'Date', render: (f: any) => fmtDate(f.date) },
-          { key: 'i', label: 'Instrument', render: (f: any) => <span className="mono">{f.instrumentId.split(/[:|]/)[1]}</span> },
+          { key: 'i', label: 'Instrument', render: (f: any) => <span className="mono">{f.symbol ?? f.instrumentId}</span> },
           { key: 'a', label: 'Action', render: (f: any) => f.action },
           { key: 'q', label: 'Qty', render: (f: any) => qty(f.quantity), num: true },
           { key: 'p', label: 'Price', render: (f: any) => price(f.price), num: true },
@@ -79,7 +83,7 @@ export default function Review() {
       </div>
       {r.predictionsResolved.length > 0 && (
         <Card title="Predictions resolved this week">
-          {r.predictionsResolved.map((p: any) => <div key={p.id} className="small"><b className={p.outcome.directionCorrect ? 'pos' : 'neg'}>{p.outcome.directionCorrect ? 'Right' : 'Wrong'}</b> — {p.direction} on {p.instrumentId} ({p.confidence}% confident): moved {p.outcome.realizedMovePct}% · Brier {p.outcome.brier}</div>)}
+          {r.predictionsResolved.map((p: any) => <div key={p.id} className="small"><b className={p.outcome.directionCorrect ? 'pos' : 'neg'}>{p.outcome.directionCorrect ? 'Right' : 'Wrong'}</b> — {p.direction} on {p.symbol ?? p.instrumentId} ({p.confidence}% confident): moved {p.outcome.realizedMovePct}% · Brier {p.outcome.brier}</div>)}
         </Card>
       )}
       <Card title="Account events">

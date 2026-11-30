@@ -10,7 +10,7 @@ import { cls, compactMoney, n, pct, price } from '../format';
 const KINDS: Array<[string, string]> = [['all', 'All'], ['stock', 'Stocks'], ['etf', 'ETFs'], ['mutual_fund', 'Mutual funds'], ['money_market', 'Money market'], ['index', 'Indexes']];
 
 export default function Markets() {
-  const { game, refreshKey, profile, updateSettings, openTicket } = useApp();
+  const { game, refreshKey, profile, updateSettings, openTicket, canTrade } = useApp();
   const nav = useNavigate();
   const list = useAsync<any[]>(() => api.get(`/api/games/${game!.id}/instruments`), [game!.id, refreshKey]);
   const [tab, setTab] = useState<'screener' | 'heatmap' | 'watchlists'>('screener');
@@ -57,7 +57,7 @@ export default function Markets() {
     { key: 'yld', label: <Term id="dividend-yield">Yield</Term>, render: (x: any) => pct(x.dividendYield, 2, false), num: true, sort: (x: any) => x.dividendYield },
     { key: 'vol', label: <Term id="volatility">Vol 1Y</Term>, render: (x: any) => pct(x.volatility1y, 0, false), num: true, sort: (x: any) => x.volatility1y },
     { key: 'beta', label: <Term id="beta">Beta</Term>, render: (x: any) => n(x.beta1y, 2), num: true, sort: (x: any) => x.beta1y },
-    { key: 't', label: '', render: (x: any) => (x.tradable && x.status === 'active' ? <button className="small" onClick={(e) => { e.stopPropagation(); openTicket({ instrumentId: x.id }); }}>Trade</button> : null) },
+    { key: 't', label: '', render: (x: any) => (canTrade && x.tradable && x.status === 'active' ? <button className="small" onClick={(e) => { e.stopPropagation(); openTicket({ instrumentId: x.id }); }}>Trade</button> : null) },
   ];
   return (
     <div className="col">

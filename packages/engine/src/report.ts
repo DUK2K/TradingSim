@@ -105,7 +105,8 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
   // Exposure to major events (importance 3) during the game.
   const major: NewsEvent[] = view.events(st.startDecisionDate).filter((e) => e.importance === 3);
   const weekOf = (date: ISODate) => st.weeks.find((w) => date > w.fromDecision && date <= w.toDecision);
-  const majorEvents = major.slice(0, 25).map((e) => {
+  // When there are many, keep the 25 that coincided with the largest benchmark moves, in date order.
+  const majorEventsAll = major.map((e) => {
     const w = weekOf(e.availableDate);
     const pct = (arr: typeof daily | undefined) => {
       if (!w || !arr || !arr.length) return null;
@@ -115,6 +116,10 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
     };
     return { date: e.availableDate, title: e.title, portfolioWeekChangePct: pct(daily), benchmarkWeekChangePct: pct(primary?.daily) };
   });
+  const majorEvents = (majorEventsAll.length > 25
+    ? [...majorEventsAll].sort((a, b) => Math.abs(b.benchmarkWeekChangePct ?? b.portfolioWeekChangePct ?? 0) - Math.abs(a.benchmarkWeekChangePct ?? a.portfolioWeekChangePct ?? 0)).slice(0, 25)
+    : majorEventsAll
+  ).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   const benchRows = benchmarks.map((b) => {
     if (!b.available || b.daily.length < 2) return { label: b.spec.label, available: false, reason: b.reason, totalReturn: null, maxDrawdown: null, sharpe: null, volatility: null };
@@ -212,8 +217,8 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
     performance: perf,
     benchmarks: benchRows,
     trades,
-    bestTrades: sortedTrades.slice(0, 5),
-    worstTrades: sortedTrades.slice(-5).reverse(),
+    bestTrades: sortedTrades.filter((t) => t.pnl > 0).slice(0, 5),
+    worstTrades: sortedTrades.filter((t) => t.pnl < 0).reverse().slice(0, 5),
     attribution: {
       instrument: groupAttribution(byInst, lookup, 'instrument'),
       sector: groupAttribution(byInst, lookup, 'sector'),
@@ -234,6 +239,6 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
       total,
       disclaimer: 'This educational score summarises behaviour in one simulated period using the formula shown. It is not a measure of real-world investment skill: a single historical path contains a large element of luck.',
     },
-    warnings: [...perf.warnings, ...(trades.smallSample ? ['Fewer than 10 closed trades: trade statistics are a small sample.'] : [])],
+    warnings: [...perf.warnings, ...(trades.closedTrades === 0 ? ['No positions were closed, so trade statistics (win rate, best and worst trades) are not available.'] : trades.smallSample ? ['Fewer than 10 closed trades: trade statistics are a small sample.'] : [])],
   };
 }

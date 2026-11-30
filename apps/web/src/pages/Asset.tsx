@@ -13,7 +13,7 @@ const RANGES: Array<[string, number]> = [['3M', 92], ['6M', 183], ['1Y', 366], [
 export default function AssetPage() {
   const { id: raw } = useParams();
   const id = decodeURIComponent(raw ?? '');
-  const { game, refreshKey, openTicket } = useApp();
+  const { game, refreshKey, openTicket, canTrade } = useApp();
   const nav = useNavigate();
   const [range, setRange] = useState('1Y');
   const [tf, setTf] = useState<'D' | 'W' | 'M'>('D');
@@ -58,7 +58,7 @@ export default function AssetPage() {
             <span className="value">{price(m.price)}</span>
             <span className={`sub ${cls(m.change1d)}`}>{pct(m.change1d)} last session</span>
           </div>
-          {i.tradable && i.status === 'active' && i.kind !== 'index' && (
+          {canTrade && i.tradable && i.status === 'active' && i.kind !== 'index' && (
             <>
               <button className="buy" onClick={() => openTicket({ instrumentId: id, action: d.position?.side === 'short' ? 'cover' : 'buy' })}>{d.position?.side === 'short' ? 'Cover' : 'Buy'}</button>
               {d.position && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: d.position.side === 'long' ? 'sell' : 'short' })}>{d.position.side === 'long' ? 'Sell' : 'Short more'}</button>}
@@ -173,7 +173,7 @@ export default function AssetPage() {
 }
 
 function DerivedDetail({ d }: { d: any }) {
-  const { openTicket } = useApp();
+  const { openTicket, canTrade } = useApp();
   const i = d.instrument;
   return (
     <div className="col">
@@ -185,10 +185,10 @@ function DerivedDetail({ d }: { d: any }) {
           <dt>Multiplier</dt><dd>{i.multiplier}</dd>
           {d.quote?.model && <><dt><Term id="iv">Model volatility</Term></dt><dd>{pct(d.quote.model.sigma, 1, false)}</dd><dt>Underlying</dt><dd>{price(d.quote.model.S)}</dd></>}
         </dl>
-        <div className="row" style={{ marginTop: 8 }}>
+        {canTrade && <div className="row" style={{ marginTop: 8 }}>
           <button className="buy" onClick={() => openTicket({ instrumentId: i.id, action: 'buy' })}>Buy</button>
           <button className="sell" onClick={() => openTicket({ instrumentId: i.id, action: 'sell' })}>Sell / close</button>
-        </div>
+        </div>}
       </Card>
     </div>
   );

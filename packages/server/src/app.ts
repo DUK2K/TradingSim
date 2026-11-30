@@ -1,4 +1,5 @@
 /** Fastify application: REST API over the game manager (ARCHITECTURE.md §8). */
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
@@ -10,6 +11,7 @@ import {
   PRESETS,
   buildReport,
   ledgerCSV,
+  setSha256Implementation,
   portfolioHistoryCSV,
   statisticsCSV,
   summarize,
@@ -105,6 +107,9 @@ const predictionSchema = z.object({
   rationale: z.string().max(5000).optional(),
   journalId: z.string().max(40).optional(),
 });
+
+// Same digest as the engine's portable SHA-256, computed natively (much faster for large states).
+setSha256Implementation((s) => createHash('sha256').update(s).digest('hex'));
 
 export function buildApp(opts: AppOptions) {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024 * 1024 });
@@ -231,7 +236,11 @@ export function buildApp(opts: AppOptions) {
   });
   app.get('/api/games/:id/reviews', async (req: GameReq, reply) => {
     const { p } = ctx(req);
-    return send(reply, p, games.reviews(req.params.id));
+    return send(reply, p, games.reviewIndex(req.params.id));
+  });
+  app.get('/api/games/:id/reviews/:week', async (req: GameReq, reply) => {
+    const { p } = ctx(req);
+    return send(reply, p, games.review(req.params.id, Number(req.params.week)));
   });
   app.get('/api/games/:id/journal', async (req: GameReq, reply) => {
     const { sim, p } = ctx(req);

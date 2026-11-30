@@ -81,7 +81,7 @@ numbers, and usable in the app. **Partial** — usable, with the listed gaps.
 |---|---|---|
 | Unit and integration tests; UI smoke test | Done | See TESTING.md |
 | Validation against a full real dataset (price providers live) | Planned | Requires running `data:fetch` on a machine with access to a price provider |
-| Performance tuning for very long games (5 years, many instruments) | Partial | A one-year game with six benchmarks processes in well under a second per week on the synthetic dataset |
+| Performance tuning for very long games (5 years, many instruments) | Partial | On the synthetic dataset a five-year game with six benchmarks advances in about 90 ms per week (median; 95th percentile about 190 ms), including autosave. State hashes use native SHA-256 on the server; the review list is a compact index with each week loaded on demand. Not yet measured on a full historical dataset |
 | Accessibility review, mobile layout polish | Partial | Keyboard focus and roles on main controls; layout collapses on narrow screens |
 
 ## High-risk components and how they are handled

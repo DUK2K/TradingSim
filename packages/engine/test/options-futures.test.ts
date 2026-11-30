@@ -223,6 +223,21 @@ describe('analytics', () => {
     expect(m.sharpe!).toBeCloseTo((mean / sd) * Math.sqrt(252), 10);
   });
 
+  it('withholds Sharpe and Sortino for a near-riskless series', () => {
+    // A cash-like series: steady growth with negligible noise (annualised volatility far below 0.5 %).
+    const days: DailySnapshot[] = [snap('2018-01-01', 100)];
+    let e = 100;
+    for (let i = 0; i < 60; i++) {
+      e *= 1 + 0.0001 + (i % 2 === 0 ? 1e-6 : -1e-6);
+      days.push(snap(`2018-03-${String((i % 28) + 1).padStart(2, '0')}`, e));
+    }
+    const m = riskMetrics(days);
+    expect(m.volatility!).toBeLessThan(0.005);
+    expect(m.sharpe).toBeNull();
+    expect(m.sortino).toBeNull();
+    expect(m.warnings.join(' ')).toMatch(/not meaningful/);
+  });
+
   it('counts closed trades for win rate and profit factor', () => {
     const f = (pnl: number) => ({ action: 'sell', realizedPnl: { toString: () => String(pnl) } as never, commission: '0' as never, fees: '0' as never, source: 'player' }) as never;
     const t = tradeStats([f(100), f(-50), f(30)]);

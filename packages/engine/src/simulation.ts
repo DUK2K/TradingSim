@@ -1656,7 +1656,11 @@ export class Simulation {
       cashPer = ZERO;
       note = `converted into ${a.terms.sharesPerShare} ${a.terms.targetInstrumentId} per share`;
     }
-    this.event(d, 'delisting', `${inst?.symbol ?? a.instrumentId} delisted (${a.reason}); ${note}`, { instrumentId: a.instrumentId });
+    const hadOrders = this.state.orders.some((o) => o.instrumentId === a.instrumentId && o.history.some((h) => h.date === d && h.detail === 'Instrument delisted'));
+    const hasOptions = Object.values(this.state.derived).some((e) => e.option?.underlyingId === a.instrumentId && this.state.positions[e.instrument.id]);
+    if ((pos && qty.gt(0)) || hadOrders || hasOptions) {
+      this.event(d, 'delisting', `${inst?.symbol ?? a.instrumentId} delisted (${a.reason}); ${note}`, { instrumentId: a.instrumentId });
+    }
     if (pos && qty.gt(0)) {
       const consumed = consumeFifo(pos, qty);
       const cashAmt = money(qty.times(cashPer));

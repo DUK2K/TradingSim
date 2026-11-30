@@ -39,6 +39,8 @@ interface Ctx {
   hints: boolean;
   game?: GameSummary;
   gameId?: string;
+  /** The current game accepts orders (active and not an imported, read-only log). */
+  canTrade: boolean;
   setGameId: (id?: string) => void;
   refreshKey: number;
   refresh: () => void;
@@ -110,6 +112,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hints: profile?.settings.hints ?? true,
       game: game && game.id === gameId ? game : undefined,
       gameId,
+      canTrade: !!game && game.id === gameId && game.status === 'active' && !game.imported,
       setGameId,
       refreshKey,
       refresh: () => setRefreshKey((k) => k + 1),

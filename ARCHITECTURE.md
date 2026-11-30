@@ -168,6 +168,8 @@ All game endpoints are scoped to a game and answer as of its decision point.
 | `POST /api/games/:id/orders/preview`, `POST /api/games/:id/orders` | Order preview (costs, buying-power impact, warnings) and submission |
 | `PATCH/DELETE /api/games/:id/orders/:orderId` | Amend or cancel |
 | `POST /api/games/:id/advance` | Process the next week, autosave, return the weekly review |
+| `GET /api/games/:id/reviews`, `GET /api/games/:id/reviews/:week` | Compact list of weekly reviews (week, dates, change, fills); one full review |
+| `POST /api/games/:id/exercise` | Early exercise of a long American option, processed at the next open |
 | `GET /api/games/:id/instruments[/:iid[/bars]]` | Explorer, detail metrics, bars (point-in-time) |
 | `GET /api/games/:id/news`, `/macro`, `/calendar` | Information system |
 | `GET /api/games/:id/analytics`, `/benchmarks`, `/report` | Performance |

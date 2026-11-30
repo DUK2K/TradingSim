@@ -46,6 +46,7 @@ export default function Settings() {
                 <a className="btn" href={`/api/games/${game.id}/export?format=csv&table=statistics`}>Statistics CSV</a>
               </div>
               <p className="small muted">The session log contains the configuration, dataset and engine versions and every command, so anyone with the same dataset can replay and verify it.</p>
+              {game.mystery && <p className="small warn">Mystery mode: exported files use real dates and names (they are needed to verify the session), so opening them reveals the period.</p>}
             </div>
           </Card>
         )}

@@ -3,12 +3,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, enc } from '../api';
 import { BarsH } from '../components/charts';
 import { Term } from '../components/Term';
-import { Badge, Card, DataTable, ErrorBox, Loading, Stat, Tabs, useAsync } from '../components/ui';
+import { Badge, Card, DataTable, ErrorBox, Loading, Modal, Stat, Tabs, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { cls, fmtDate, money, pct, price, qty } from '../format';
 
 export default function Portfolio() {
-  const { game, refreshKey, refresh, openTicket } = useApp();
+  const { game, refreshKey, refresh, openTicket, canTrade } = useApp();
+  const [amending, setAmending] = useState<any>();
+  const [exercising, setExercising] = useState<any>();
+  const [okMsg, alertOk] = useState<string>();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const tab = (sp.get('tab') ?? 'positions') as 'positions' | 'orders' | 'transactions' | 'allocation' | 'ledger';
@@ -30,17 +33,6 @@ export default function Portfolio() {
       setErr((e as Error).message);
     }
   };
-  const amend = async (o: any) => {
-    const field = o.type === 'limit' ? 'limitPrice' : o.type === 'stop' ? 'stopPrice' : 'quantity';
-    const v = prompt(`New ${field === 'quantity' ? 'quantity' : field === 'limitPrice' ? 'limit price' : 'stop price'}`, o[field] ?? o.quantity);
-    if (!v) return;
-    try {
-      await api.patch(`/api/games/${game!.id}/orders/${o.id}`, { [field]: v });
-      refresh();
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  };
   const open = (st.data.openOrders as any[]).length;
   return (
     <div className="col">
@@ -56,6 +48,17 @@ export default function Portfolio() {
       {a.goodFaithViolations > 0 && <div className="banner warn"><Term id="settlement">Good-faith violations</Term>: {a.goodFaithViolations}. Real brokers restrict cash accounts after repeated violations.</div>}
       <Tabs value={tab} onChange={(t) => setSp({ tab: t })} options={[['positions', 'Positions'], ['orders', `Orders${open ? ` (${open})` : ''}`], ['transactions', 'Transactions'], ['allocation', 'Allocation & exposure'], ['ledger', 'Ledger']]} />
       {err && <ErrorBox error={err} />}
+      {okMsg && <div className="banner">{okMsg}</div>}
+      {exercising && (
+        <ExerciseDialog
+          position={exercising}
+          positions={st.data.positions}
+          gameId={game!.id}
+          onClose={() => setExercising(undefined)}
+          onDone={(m) => { setExercising(undefined); refresh(); alertOk(m); }}
+        />
+      )}
+      {amending && <AmendDialog order={amending} gameId={game!.id} onClose={() => setAmending(undefined)} onDone={() => { setAmending(undefined); refresh(); }} />}
       {tab === 'positions' && (
         <Card flush>
           <DataTable rows={st.data.positions} onRow={(p: any) => nav(`/asset/${enc(p.id)}`)} empty="No positions." columns={[
@@ -71,7 +74,7 @@ export default function Portfolio() {
             { key: 'up', label: 'Return', render: (p: any) => <span className={cls(p.unrealizedPct)}>{pct(p.unrealizedPct, 1)}</span>, num: true, sort: (p: any) => p.unrealizedPct },
             { key: 'w', label: 'Weight', render: (p: any) => pct(p.weight, 1, false), num: true, sort: (p: any) => p.weight },
             { key: 'o', label: 'Since', render: (p: any) => fmtDate(p.openedOn) },
-            { key: 't', label: '', render: (p: any) => <button className="small" onClick={(e) => { e.stopPropagation(); openTicket({ instrumentId: p.id, action: p.side === 'long' ? 'sell' : 'cover', quantity: String(Math.abs(Number(p.quantity))) }); }}>Close</button> },
+            { key: 't', label: '', render: (p: any) => canTrade && <span className="row nowrap"><button className="small" onClick={(e) => { e.stopPropagation(); openTicket({ instrumentId: p.id, action: p.side === 'long' ? 'sell' : 'cover', quantity: String(Math.abs(Number(p.quantity))) }); }}>Close</button>{p.option && p.side === 'long' && <button className="small" title="Exercise early (American option): processed at the next open" onClick={(e) => { e.stopPropagation(); setErr(undefined); setExercising(p); }}>Exercise</button>}</span> },
           ]} />
         </Card>
       )}
@@ -87,7 +90,7 @@ export default function Portfolio() {
               { key: 'st', label: 'Status', render: (o: any) => <span className={`badge status-${o.status}`}>{o.status.replace('_', ' ')}</span> },
               { key: 'src', label: 'Source', render: (o: any) => <span className="small muted">{o.source}</span> },
               { key: 'h', label: 'Last event', render: (o: any) => <span className="small muted">{o.history[o.history.length - 1]?.detail ?? o.history[o.history.length - 1]?.event}</span> },
-              { key: 'x', label: '', render: (o: any) => (['working', 'partially_filled'].includes(o.status) && o.source === 'player' ? <span className="row"><button className="small" onClick={() => amend(o)}>Amend</button><button className="small danger" onClick={() => cancel(o.id)}>Cancel</button></span> : null) },
+              { key: 'x', label: '', render: (o: any) => (canTrade && ['working', 'partially_filled'].includes(o.status) && o.source === 'player' ? <span className="row nowrap"><button className="small" onClick={() => setAmending(o)}>Amend</button><button className="small danger" onClick={() => cancel(o.id)}>Cancel</button></span> : null) },
             ]} />
           )}
         </Card>
@@ -135,7 +138,7 @@ export default function Portfolio() {
               { key: 'd', label: 'Date', render: (e: any) => fmtDate(e.date) },
               { key: 'k', label: 'Kind', render: (e: any) => <span className="small">{e.kind.replace('_', ' ')}</span> },
               { key: 'm', label: 'Memo', render: (e: any) => <span className="small">{e.memo}</span> },
-              { key: 'l', label: 'Lines', render: (e: any) => <span className="small mono">{e.lines.map((l: any) => `${l.account} ${Number(l.amount) >= 0 ? '+' : ''}${l.amount}`).join(' · ')}</span> },
+              { key: 'l', label: 'Lines', render: (e: any) => <span className="small mono">{e.lines.map((l: any) => `${l.account} ${Number(l.amount) >= 0 ? '+' : '−'}${Math.abs(Number(l.amount)).toFixed(2)}`).join(' · ')}</span> },
             ]} />
           </Card>
           <Card title="Account balances">
@@ -145,5 +148,84 @@ export default function Portfolio() {
         </div>
       ))}
     </div>
+  );
+}
+
+function ExerciseDialog({ position: p, positions, gameId, onClose, onDone }: { position: any; positions: any[]; gameId: string; onClose: () => void; onDone: (message: string) => void }) {
+  const held = Math.abs(Number(p.quantity));
+  const [contracts, setContracts] = useState(String(held));
+  const [err, setErr] = useState<string>();
+  const o = p.option;
+  const k = Number(contracts);
+  const valid = Number.isInteger(k) && k > 0 && k <= held;
+  const shares = valid ? k * Number(p.multiplier) : 0;
+  const strike = Number(o.strike);
+  const underlying = p.symbol.split(' ')[0];
+  const owned = Number(positions.find((x) => x.id === o.underlyingId)?.quantity ?? 0);
+  const submit = async () => {
+    setErr(undefined);
+    try {
+      await api.post(`/api/games/${gameId}/exercise`, { instrumentId: p.id, quantity: contracts });
+      onDone(`Exercise of ${k} ${p.symbol} contract${k === 1 ? '' : 's'} queued: it is processed at the next session's open.`);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <Modal title={`Exercise ${p.symbol}`} onClose={onClose}>
+      <label className="field" style={{ maxWidth: 220 }}>Contracts (you hold {held})<input inputMode="numeric" value={contracts} onChange={(e) => setContracts(e.target.value)} /></label>
+      {valid ? (
+        <ul className="small">
+          <li>
+            {o.right === 'C' ? 'Buys' : 'Sells'} {qty(shares)} {underlying} at the {price(strike)} strike ({money(shares * strike)}) at the next session's open.
+          </li>
+          {o.right === 'C' && <li>The purchase needs {money(shares * strike)} of cash or buying power.</li>}
+          {o.right === 'P' && owned < shares && (
+            <li className="neg">You hold {qty(Math.max(0, owned))} {underlying}, so {qty(shares - Math.max(0, owned))} shares would be sold short. That needs a margin account that allows short selling.</li>
+          )}
+          <li className="muted">Exercising before expiry gives up the option's remaining time value; selling the contract instead keeps it. The option is currently valued at {price(p.price)} per share (model price).</li>
+        </ul>
+      ) : (
+        <p className="small neg">Enter a whole number of contracts between 1 and {held}.</p>
+      )}
+      {err && <ErrorBox error={err} />}
+      <div className="row" style={{ marginTop: 10 }}><button className="primary" disabled={!valid} onClick={submit}>Exercise</button><button onClick={onClose}>Cancel</button></div>
+    </Modal>
+  );
+}
+
+function AmendDialog({ order, gameId, onClose, onDone }: { order: any; gameId: string; onClose: () => void; onDone: () => void }) {
+  const [quantity, setQuantity] = useState(order.quantity);
+  const [limitPrice, setLimit] = useState(order.limitPrice ?? '');
+  const [stopPrice, setStop] = useState(order.stopPrice ?? '');
+  const [tif, setTif] = useState(order.tif);
+  const [gtdDate, setGtd] = useState(order.gtdDate ?? '');
+  const [err, setErr] = useState<string>();
+  const save = async () => {
+    setErr(undefined);
+    const body: Record<string, string> = { quantity, tif };
+    if (order.limitPrice !== null) body.limitPrice = limitPrice;
+    if (order.stopPrice !== null) body.stopPrice = stopPrice;
+    if (tif === 'gtd') body.gtdDate = gtdDate;
+    try {
+      await api.patch(`/api/games/${gameId}/orders/${order.id}`, body);
+      onDone();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  return (
+    <Modal title={`Amend order ${order.id}: ${order.symbol}`} onClose={onClose}>
+      <p className="small muted">{order.description}. Amending replaces the working order; already filled shares are unaffected.</p>
+      <div className="grid g3">
+        <label className="field">Total quantity<input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
+        {order.limitPrice !== null && <label className="field">Limit price<input inputMode="decimal" value={limitPrice} onChange={(e) => setLimit(e.target.value)} /></label>}
+        {order.stopPrice !== null && <label className="field">Stop price<input inputMode="decimal" value={stopPrice} onChange={(e) => setStop(e.target.value)} /></label>}
+        <label className="field">Time in force<select value={tif} onChange={(e) => setTif(e.target.value)}><option value="day">Day</option><option value="gtc">Good till cancelled</option><option value="gtd">Good till date</option></select></label>
+        {tif === 'gtd' && <label className="field">Expires on<input type="date" value={gtdDate} onChange={(e) => setGtd(e.target.value)} /></label>}
+      </div>
+      {err && <ErrorBox error={err} />}
+      <div className="row" style={{ marginTop: 10 }}><button className="primary" onClick={save}>Save changes</button><button onClick={onClose}>Cancel</button></div>
+    </Modal>
   );
 }

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { writeSynthetic } from '@tradingsim/data';
 import { buildApp } from '../src/app.js';
+import { Presenter } from '../src/presenter.js';
 
 let dir: string;
 let app: ReturnType<typeof buildApp>;
@@ -117,6 +118,52 @@ describe('no future information reaches the client', () => {
     expect(kstl.instrument.status).toBe('active');
     expect(kstl.instrument.lastDate).toBeUndefined();
     void g;
+  });
+});
+
+describe('weekly reviews', () => {
+  it('lists reviews compactly and serves each week on its own', async () => {
+    const id = await newGame();
+    await json('POST', `/api/games/${id}/orders`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '10', tif: 'day' });
+    await json('POST', `/api/games/${id}/advance`);
+    await json('POST', `/api/games/${id}/advance`);
+    const list = (await json('GET', `/api/games/${id}/reviews`)).body;
+    expect(list).toHaveLength(2);
+    expect(Object.keys(list[0]).sort()).toEqual(['changePct', 'fills', 'from', 'to', 'weekIndex']);
+    expect(list[0].fills).toBe(1);
+    const one = await json('GET', `/api/games/${id}/reviews/${list[0].weekIndex}`);
+    expect(one.status).toBe(200);
+    expect(one.body.fills[0].symbol).toBe('SMKT');
+    expect((await json('GET', `/api/games/${id}/reviews/99`)).status).toBe(404);
+  });
+});
+
+describe('mystery presenter', () => {
+  // Minimal stand-ins: the presenter only reads these fields.
+  const sim = { config: { mystery: true, id: 'g' }, state: { startDecisionDate: '2008-09-12' } } as never;
+  const md = {
+    info: () => ({ synthetic: false }),
+    instruments: () => [{ id: 'US:LEH', kind: 'stock', symbol: 'LEH', name: 'Lehman Brothers Holdings Inc.', sector: 'Financials' }],
+  } as never;
+  const p = new Presenter(sim, md);
+
+  it('aliases full, short and distinctive names and tickers', () => {
+    const t = p.text('Lehman Brothers Holdings Inc. (LEH) filed; Lehman Brothers said; Lehman fell. LEH, down');
+    expect(t).not.toMatch(/Lehman|LEH\b/);
+    expect(t).toContain('Financials company');
+  });
+
+  it('writes embedded dates as Year N and masks other years', () => {
+    expect(p.text('Filed on 2008-09-15 for fiscal 2008')).toBe('Filed on 10 Jan Year 1 for fiscal [year]');
+  });
+
+  it('drops fields that embed real dates and round-trips ids', () => {
+    const out = p.out({ accession: '0001104659-08-059239', sourceUrl: 'https://example.org/2008/09/15', instrumentId: 'US:LEH', date: '2008-09-15' }) as Record<string, string>;
+    expect(out).not.toHaveProperty('accession');
+    expect(out).not.toHaveProperty('sourceUrl');
+    expect(out.date).toBe('2000-01-10');
+    expect(out.instrumentId).not.toBe('US:LEH');
+    expect(p.in({ instrumentId: out.instrumentId, date: out.date })).toEqual({ instrumentId: 'US:LEH', date: '2008-09-15' });
   });
 });
 

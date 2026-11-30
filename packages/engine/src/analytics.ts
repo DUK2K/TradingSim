@@ -26,6 +26,8 @@ export function returnSeries(daily: DailySnapshot[]): ReturnPoint[] {
 
 /** Minimum sessions (about one year) before returns are annualised. */
 export const MIN_ANNUAL = 240;
+/** Annualised volatility of excess returns below which risk-adjusted ratios are withheld (0.5 %). */
+export const MIN_RATIO_VOL = 0.005;
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 function sd(xs: number[]): number {
@@ -134,9 +136,12 @@ export function riskMetrics(daily: DailySnapshot[], benchmark?: DailySnapshot[])
   const volatility = n >= 20 ? sd(rets) * Math.sqrt(252) : null;
   if (n < 20) warnings.push('Fewer than 20 sessions: volatility and risk-adjusted ratios are not shown.');
   const sdEx = sd(excess);
-  const sharpe = n >= 20 && sdEx > 0 ? (mean(excess) / sdEx) * Math.sqrt(252) : null;
+  // Near-riskless series (cash, T-bills) have almost no volatility: the ratio is noise, not information.
+  const meaningful = n >= 20 && sdEx * Math.sqrt(252) >= MIN_RATIO_VOL;
+  if (n >= 20 && !meaningful) warnings.push('Volatility is close to zero, so Sharpe and Sortino ratios are not meaningful and are not shown.');
+  const sharpe = meaningful && sdEx > 0 ? (mean(excess) / sdEx) * Math.sqrt(252) : null;
   const downside = Math.sqrt(mean(excess.map((x) => Math.min(0, x) ** 2)));
-  const sortino = n >= 20 && downside > 0 ? (mean(excess) / downside) * Math.sqrt(252) : null;
+  const sortino = meaningful && downside > 0 ? (mean(excess) / downside) * Math.sqrt(252) : null;
   const dd = drawdowns(daily);
   const calmar = annualizedReturn !== null && dd.maxDrawdown < 0 ? annualizedReturn / Math.abs(dd.maxDrawdown) : null;
   if (n >= 20 && n < 60) warnings.push('Fewer than 60 sessions: Sharpe and Sortino ratios are very noisy.');

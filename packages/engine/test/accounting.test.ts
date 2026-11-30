@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCT, Simulation, balance, positionBasis, positionQty, trialBalance, type CorporateAction } from '../src/index.js';
+import { ACCT, Simulation, balance, buildReport, describeOrder, positionBasis, positionQty, trialBalance, type CorporateAction } from '../src/index.js';
 import { cfg, flatBars, inst, makeMarket, reconciliationGap, START, END } from './fixtures.js';
 
 describe('order timing and basic accounting', () => {
@@ -180,6 +180,16 @@ describe('dividends, splits and delistings', () => {
     expect(sim.state.events.some((e) => e.type === 'delisting')).toBe(true);
   });
 
+  it('reports a delisting only to players exposed to the instrument', () => {
+    const del: CorporateAction = { id: 'x3', instrumentId: 'T:BBB', type: 'delisting', exDate: '2018-01-22', reason: 'bankruptcy', terms: { worthless: true } };
+    const md = makeMarket({ actions: [del], bars: { 'T:AAA': flatBars(START, END, 100), 'T:BBB': flatBars(START, '2018-01-19', 50) } });
+    const sim = Simulation.create(md, cfg());
+    sim.placeOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'market', quantity: '10', tif: 'day' });
+    for (let i = 0; i < 3; i++) sim.advanceWeek();
+    expect(sim.view().instrument('T:BBB')!.status).toBe('delisted');
+    expect(sim.state.events.some((e) => e.type === 'delisting')).toBe(false);
+  });
+
   it('reinvests dividends when DRIP is enabled', () => {
     const md = makeMarket({ actions: [divAction] });
     const sim = Simulation.create(md, cfg({ dividendReinvest: true, allowFractional: true }));
@@ -217,5 +227,28 @@ describe('brackets and good-faith violations', () => {
     sim2.advanceWeek();
     expect(sim2.state.goodFaithViolations).toBe(1);
     expect(sim2.state.events.some((e) => e.type === 'good_faith_violation')).toBe(true);
+  });
+});
+
+describe('report and order descriptions', () => {
+  it('lists only winning trades as best and only losing trades as worst', () => {
+    const bars = [...flatBars(START, '2018-01-19', 100), ...flatBars('2018-01-22', END, 90)];
+    const md = makeMarket({ bars: { 'T:AAA': bars, 'T:BBB': flatBars(START, END, 50) } });
+    const sim = Simulation.create(md, cfg());
+    sim.placeOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'market', quantity: '10', tif: 'day' });
+    for (let i = 0; i < 3; i++) sim.advanceWeek();
+    sim.placeOrder({ instrumentId: 'T:AAA', action: 'sell', type: 'market', quantity: '10', tif: 'day' });
+    sim.advanceWeek();
+    const r = buildReport(sim, []);
+    expect(r.trades.closedTrades).toBe(1);
+    expect(r.bestTrades).toHaveLength(0);
+    expect(r.worstTrades).toHaveLength(1);
+    expect(r.worstTrades[0].pnl).toBe(-100);
+  });
+
+  it('describes an order by its full size', () => {
+    const sim = Simulation.create(makeMarket(), cfg());
+    const { order: o } = sim.placeOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'limit', limitPrice: '1', quantity: '5', tif: 'gtc' });
+    expect(describeOrder(o)).toBe('buy 5 limit 1.00 GTC');
   });
 });

@@ -4,7 +4,7 @@ import { LineChart, Sparkline } from '../components/charts';
 import { Term } from '../components/Term';
 import { Badge, Card, ErrorBox, Loading, useAsync } from '../components/ui';
 import { useApp } from '../context';
-import { fmtDate, n } from '../format';
+import { fmtDate, fmtPeriod, n } from '../format';
 
 const TERM_FOR: Record<string, string> = { Inflation: 'cpi', 'Labour market': 'unemployment', Growth: 'gdp', Rates: 'fed-funds', 'Yield curve': 'yield-curve' };
 
@@ -29,7 +29,7 @@ export default function Macro() {
         <h1>Economy</h1>
         <span className="small muted">Values as known at the simulated date. Revisions appear only after they were published.</span>
       </div>
-      <div className="grid g3">
+      <div className="grid g3" style={{ alignItems: 'start' }}>
         <Card title={<Term id="yield-curve">Yield curve</Term>} className="span2">
           {yc.now.length > 1 ? (
             <YieldCurve now={yc.now} prev={yc.yearAgo} />
@@ -37,7 +37,7 @@ export default function Macro() {
         </Card>
         <Card title="Economic calendar (next 6 weeks)">
           {cal.loading ? <Loading /> : (cal.data ?? []).length === 0 ? <p className="muted">No scheduled releases known.</p> : (
-            <table><tbody>{cal.data!.slice(0, 18).map((c, i) => <tr key={i}><td className="small nowrap">{fmtDate(c.date)}</td><td className="small">{c.title}</td></tr>)}</tbody></table>
+            <div style={{ maxHeight: 260, overflowY: 'auto' }}><table><tbody>{cal.data!.map((c, i) => <tr key={i}><td className="small nowrap">{fmtDate(c.date)}</td><td className="small">{c.title}</td></tr>)}</tbody></table></div>
           )}
           <p className="small muted" style={{ marginTop: 6 }}>Only events scheduled in advance are listed; emergency decisions are not known before they happen. <Term id="consensus">Consensus forecasts</Term> are not available for historical data.</p>
         </Card>
@@ -53,7 +53,7 @@ export default function Macro() {
                   <Sparkline values={s.spark} />
                 </div>
                 <div className="small muted">
-                  {s.latest ? `${s.frequency === 'daily' ? fmtDate(s.latest.period) : `period ${s.latest.period.slice(0, 7)}`} · released ${fmtDate(s.latest.availableDate)}` : 'no data yet'}
+                  {s.latest ? `${s.frequency === 'daily' ? fmtDate(s.latest.period) : `period ${fmtPeriod(s.latest.period, s.frequency)}`} · released ${fmtDate(s.latest.availableDate)}` : 'no data yet'}
                   {s.previous && ` · prev ${n(s.previous.value, 2)}`}
                   {s.yoyChangePct !== null && ` · ${n(s.yoyChangePct, 1)} % y/y`}
                 </div>

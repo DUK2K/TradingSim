@@ -6,7 +6,7 @@ import { useApp } from '../context';
 import { fmtDate, n, pct, price } from '../format';
 
 export default function Journal() {
-  const { game, refreshKey, refresh } = useApp();
+  const { game, refreshKey, refresh, canTrade } = useApp();
   const data = useAsync<any>(() => api.get(`/api/games/${game!.id}/journal`), [game!.id, refreshKey]);
   const insts = useAsync<any[]>(() => api.get(`/api/games/${game!.id}/instruments`), [game!.id]);
   const analytics = useAsync<any>(() => api.get(`/api/games/${game!.id}/analytics`), [game!.id, refreshKey]);
@@ -52,7 +52,7 @@ export default function Journal() {
   };
   const stats = analytics.data?.predictions;
   const symbol = (id?: string) => (id ? insts.data?.find((i) => i.id === id)?.symbol ?? id : '');
-  const finished = game!.status !== 'active';
+  const finished = !canTrade;
   return (
     <div className="col">
       <div className="page-title">

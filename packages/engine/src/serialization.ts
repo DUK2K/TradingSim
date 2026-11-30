@@ -118,6 +118,18 @@ export function sha256Hex(input: string): string {
   return Array.from(H, (x) => x.toString(16).padStart(8, '0')).join('');
 }
 
+let hashImpl: (s: string) => string = sha256Hex;
+
+/**
+ * Replace the SHA-256 implementation (for example with a platform-native one).
+ * It must return the same lowercase hex SHA-256 digest: results are identical,
+ * only faster.
+ */
+export function setSha256Implementation(fn: (s: string) => string) {
+  if (fn('abc') !== 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad') throw new Error('Not a SHA-256 implementation');
+  hashImpl = fn;
+}
+
 export function hashState(value: unknown): string {
-  return sha256Hex(canonicalJSON(value));
+  return hashImpl(canonicalJSON(value));
 }
