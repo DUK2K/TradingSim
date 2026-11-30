@@ -50,6 +50,11 @@ export default function Settings() {
           </Card>
         )}
       </div>
+      <Card title="About and licences">
+        <p className="small">TradingSim is an educational simulator. Nothing in it is investment advice, and results in a simulation say little about real-world skill.</p>
+        <p className="small">Charts: TradingView Lightweight Charts™, Copyright © TradingView, Inc. — <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">tradingview.com</a> (Apache-2.0). Other open-source components are listed in <code>THIRD_PARTY_NOTICES.md</code>.</p>
+        <p className="small muted">Market data are built on this computer from the provider you chose and are subject to that provider's terms; see <code>DATA_SOURCES.md</code>.</p>
+      </Card>
       {game && (
         <Card title="Save slots" actions={<><input placeholder="Slot name" value={name} onChange={(e) => setName(e.target.value)} /><button className="primary small" onClick={save}>Save now</button></>}>
           {err && <ErrorBox error={err} />}

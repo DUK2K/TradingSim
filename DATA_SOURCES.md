@@ -36,9 +36,16 @@ Every item shown in the app carries one of these labels:
 | **FRED / ALFRED** (Federal Reserve Bank of St. Louis) | Rates, yields, inflation, employment, GDP, FX, oil, sentiment, volatility | Keyless CSV, or free API key (`FRED_API_KEY`) for vintages | Series from US government agencies (BLS, BEA, Federal Reserve Board, Treasury, EIA) are public domain. Some series (e.g. VIX, University of Michigan sentiment) are copyrighted by their owners and may be used locally but must not be redistributed |
 | **SEC EDGAR** (`data.sec.gov`) | XBRL company facts (fundamentals with filing dates, 2009+), filing index (form types, 8-K items, dates) | Keyless; requires a descriptive `SEC_USER_AGENT` containing your own contact address, and ≤ 10 requests/second | US government work, public domain |
 
-The fetcher is polite by default: requests are serialised, rate limited
-(Yahoo 1/s, SEC 5/s, FRED 2/s), retried with exponential backoff on 429/5xx,
-and every raw response is cached so a rebuild does not re-download.
+The fetcher is polite by default: requests are serialised per host, rate
+limited (Yahoo 1/s, SEC ≈4.5/s, FRED ≈1.7/s), retried with exponential backoff
+on 429/5xx, and every raw response is cached under `data/cache/` so a rebuild
+does not re-download. Behind an HTTP proxy, set `NODE_USE_ENV_PROXY=1` so
+Node's built-in `fetch` honours `HTTPS_PROXY`.
+
+**Development status.** The FRED and SEC adapters were run against the live
+services while building TradingSim. The Yahoo, Tiingo and Stooq adapters are
+tested against fixture files in their documented response formats but were not
+run against the live services in the development environment.
 
 ## 3. What each dataset contains
 
@@ -106,7 +113,13 @@ unavailable.
 Before 2009 there is no XBRL; the filing index (dates, form types) is still
 available and drives "filing" notices.
 
-### 3.4 News and events
+### 3.4 Derived instruments
+
+When the 3-month Treasury series is available, a **model money-market fund**
+(`US:MODEL-MMF`) is added: $1.00 NAV with income at the genuine T-bill yield
+minus 0.15 %. It is labelled *derived* and is not a real fund's history.
+
+### 3.5 News and events
 
 There is no free, licensable archive of historical financial news articles. The
 information feed therefore combines:
@@ -114,14 +127,26 @@ information feed therefore combines:
 1. **Data-derived notices** (genuine): economic releases on their release
    dates, Fed target-rate changes, SEC filings (10-K, 10-Q, 8-K items), large
    price moves, dividends and splits.
-2. **Educational summaries** of major events (FOMC decisions, bank failures,
-   crises, policy responses) written for this project with the date they became
-   public. Each includes "perspectives to consider" (questions, not tips) and a
-   reference to the primary source where one exists. They are reviewed so that
-   they contain nothing unknown at the time.
+2. **Educational summaries** of about 60 major events from 1987 to 2023 (FOMC
+   decisions, bank failures, crises, policy responses) written for this project
+   (`packages/data/src/curated/events.ts`) and dated to when they became
+   public. Each includes "perspectives to consider" (questions, not tips).
+   Federal Reserve statements link to the press release URL taken from the
+   Fed's own meeting calendars; other entries name the primary source. They
+   were written to contain nothing unknown at the time; corrections are
+   welcome.
 3. A **limited coverage** banner for weeks with few or no items.
 
-### 3.5 Synthetic training market
+### 3.6 Economic calendar
+
+Scheduled FOMC meetings come from the Federal Reserve Board's published meeting
+calendars (`packages/data/src/curated/fomc-meetings.json`, retrieved from
+federalreserve.gov; public domain). Each entry is marked *scheduled* or
+*unscheduled*; unscheduled meetings and conference calls are never shown in
+advance. Release dates of economic data come from the vintages (or the
+modelled lags). Monthly option expirations are computed from the calendar.
+
+### 3.7 Synthetic training market
 
 `npm run data:synthetic` generates a deterministic market of fictional
 companies and funds (seeded factor model with sector and market regimes,
@@ -152,5 +177,8 @@ performed later.
 - **Pay dates and declaration dates** of dividends: estimated / unavailable.
 - **Total-return indexes**: S&P 500 and Nasdaq-100 total returns are proxied by
   SPY and QQQ with dividends reinvested (they include the ETFs' expense ratios).
-- **Instrument names** are current names unless a historical name is provided
-  (SEC former names are used where available).
+- **Instrument names** are current names. SEC former names are fetched but not
+  yet applied as point-in-time names.
+- **Tickers that were reused** (for example General Motors before and after its
+  2009 bankruptcy) map to the security the provider serves today; the
+  pre-bankruptcy company is usually not available from free sources.

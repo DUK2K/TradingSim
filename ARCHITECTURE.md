@@ -41,24 +41,32 @@ The engine is split along the lines requested in the specification:
 |---|---|
 | `decimal.ts` | Decimal configuration, rounding conventions (money, price, quantity) |
 | `dates.ts`, `calendar.ts` | ISO date arithmetic, NYSE holiday rules and special closures, trading weeks, settlement days, option expiry dates |
-| `types.ts` | Shared domain types (instruments, bars, orders, fills, positions, events) |
+| `types.ts`, `config.ts` | Shared domain types; game configuration, presets and benchmark definitions |
 | `market-data.ts` | `MarketData` provider interface, in-memory implementation, **point-in-time guard** |
 | `costs.ts` | Spread, slippage, liquidity caps, commission schedules, regulatory fees |
-| `orders.ts` | Order validation, lifecycle state machine, amend/cancel |
 | `execution.ts` | Matching an order against one daily bar under the conservative policy |
-| `ledger.ts` | Double-entry journal, accounts, FIFO tax lots, realised P&L |
-| `portfolio.ts` | Positions, valuation, exposures, reconciliation |
-| `margin.ts` | Buying power, Reg T / FINRA 4210 style requirements, margin calls, liquidation planning |
-| `corporate-actions.ts` | Splits, cash dividends, delistings, cash and stock mergers |
-| `interest.ts` | Cash interest, margin interest, borrow fees (accrual and posting) |
-| `options.ts` | Black–Scholes–Merton, CRR binomial American pricing, Greeks, synthetic chains, payoff analysis |
-| `futures.ts` | Contract specifications, cost-of-carry pricing, daily variation margin |
-| `simulation.ts` | The `Simulation` aggregate: commands, weekly advance, daily session pipeline, state hash |
-| `analytics.ts` | Returns, risk and trade statistics |
+| `ledger.ts` | Double-entry journal, accounts, FIFO tax lots |
+| `margin.ts` | Buying power, Reg T / FINRA 4210 style requirements, liquidation planning |
+| `options.ts` | Black–Scholes–Merton, CRR binomial American pricing, Greeks, volatility model, chains, payoff analysis |
+| `futures.ts` | Contract specifications and cost-of-carry pricing |
+| `simulation.ts` | The `Simulation` aggregate: order entry and validation, the daily session pipeline (corporate actions, dividends, interest and borrow accruals, order matching, option exercise/assignment/expiry, futures settlement, margin checks), valuation, state hash |
+| `analytics.ts` | Returns, risk, exposure, cost and trade statistics, attribution |
 | `benchmarks.ts` | Passive strategies run through the same engine |
 | `journal.ts` | Immutable journal entries and prediction evaluation |
 | `review.ts`, `report.ts` | Weekly review and end-of-game report builders |
-| `serialization.ts` | Snapshot (de)serialisation, canonical JSON, hashing, session-log export |
+| `serialization.ts`, `session-log.ts` | Snapshot (de)serialisation, canonical JSON, SHA-256 hashing, versioned session logs, CSV exports |
+
+Server modules (`packages/server/src/`): `app.ts` (routes and validation),
+`games.ts` (game lifecycle, command log, saves, import/verify), `research.ts`
+(point-in-time research payloads), `presenter.ts` (mystery-mode masking),
+`scenarios.ts` (modes and lessons), `store.ts` (user database),
+`datasets.ts` (dataset registry).
+
+Data modules (`packages/data/src/`): `schema.ts`, `writer.ts`,
+`sqlite-market-data.ts`, `synthetic.ts`, `builder.ts`, `providers/*`,
+`derived-news.ts`, `fundamentals.ts` (point-in-time research metrics),
+`curated/` (educational summaries and the FOMC calendar), `validate.ts`,
+`cli.ts`.
 
 The data package implements the engine's `MarketData` interface on top of a
 SQLite dataset, so the engine never knows where data comes from.
@@ -181,9 +189,10 @@ All game endpoints are scoped to a game and answer as of its decision point.
 
 ## 10. Extensibility
 
-- **Instruments** implement a small `InstrumentKind` contract (pricing source,
-  valuation, margin requirement, settlement days). Options and futures plug in
-  as kinds rather than special cases in the ledger.
+- **Instruments** are data-driven: a kind (stock, ETF, fund, money market,
+  index, option, future) determines its pricing source, multiplier, margin
+  treatment and settlement cycle. Synthetic options and futures are created on
+  demand from their identifiers and share the ledger's position and lot logic.
 - **Data providers** implement `PriceProvider`, `SeriesProvider` or
   `FundamentalsProvider`; the dataset builder is provider-agnostic.
 - **Game modes** are configuration plus optional rule checks.

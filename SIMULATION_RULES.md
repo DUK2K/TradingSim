@@ -36,6 +36,12 @@ US banks and the Fed settlement system are closed.
 
 ## 2. Information availability
 
+A decision is taken over the weekend after the last session of a week. At a
+decision point, **prices** are known through the last session's close and
+**information** (news, filings, economic releases, announcements, scheduled
+events) through the end of that calendar week (Sunday). While the engine
+processes a session *d*, both cut-offs are *d*.
+
 | Data | Visible at a decision point when… |
 |---|---|
 | Daily bars | the bar's date ≤ decision date |
@@ -57,13 +63,14 @@ US banks and the Fed settlement system are closed.
 - Share quantities: whole shares by default; with fractional shares enabled, up
   to 6 decimal places, rounded **down** when computing an affordable quantity.
   Options and futures are whole contracts.
-- Interest and borrow fees accrue daily at full precision and post to cash at
+- Interest and borrow fees accrue daily (carried at 12 decimal places so sums
+  stay exact) and post to cash at
   month end (rounded to cents, remainder carried), so small balances do not
   lose accruals to rounding. Accrued amounts are included in equity.
 - Rates use actual/360 for money-market style accruals (cash interest, margin
   interest, borrow fees) and actual/365 for option time to expiry.
 
-## 4. Orders and execution (`orders.ts`, `execution.ts`)
+## 4. Orders and execution (`simulation.ts`, `execution.ts`)
 
 ### 4.1 Order types and time in force
 
@@ -114,6 +121,10 @@ is needed, choose the outcome that is worse for the player.
   the parent filled at the open.
 - A session without a bar for the instrument (halt, missing data) produces no
   fill; DAY orders expire.
+- **Processing order within a session**: forced liquidations first, then
+  closing orders (sell, cover), then opening orders (buy, short), each in the
+  order they were placed. Cash from a same-session sale is therefore available
+  to a later buy.
 
 ### 4.3 Costs (`costs.ts`)
 
@@ -143,8 +154,10 @@ Realism presets: *Simplified* (no spread, slippage or liquidity cap),
 **Commissions** (per order unless stated): Zero ($0), Flat ($4.95), Classic
 ($9.99), Per-share ($0.005/share, min $1.00, max 1 % of value). The default is
 era-typical: Classic before 2010, Flat 2010 – 2019-10-06, Zero from 2019-10-07.
-Mutual funds: $0. Options: $0.65 per contract plus the stock commission base.
-Futures: $2.25 per contract per side.
+Mutual funds: $0. Options: $0.65 per contract plus the order's base commission
+(the per-share preset uses a $1.00 base). Futures: $2.25 per contract per side
+under every preset (exchange and clearing fees exist even at "zero-commission"
+brokers). Commissions are charged once per order across partial fills.
 
 **Regulatory fee** on sales (SEC Section 31): a flat approximation of $22.90 per
 $1 M of sale proceeds in Standard and Strict realism. The real rate changes
@@ -173,7 +186,7 @@ funds before those funds settle is flagged as a **good-faith violation**
 (warning and counter, not a block). Margin accounts are not restricted by
 settlement.
 
-## 6. Ledger and accounting (`ledger.ts`, `portfolio.ts`)
+## 6. Ledger and accounting (`ledger.ts`, `simulation.ts`)
 
 Every cash or position change is a balanced journal entry (sum of lines = 0).
 Accounts:
@@ -200,7 +213,7 @@ Accounts:
   interest − commissions − fees − borrow fees − margin interest − short
   dividends − accrued charges + accrued interest.
 
-## 7. Corporate actions (`corporate-actions.ts`)
+## 7. Corporate actions (`simulation.ts`)
 
 - **Splits** (including reverse splits) apply at the open on the ex-date: lot
   quantities × ratio, cost per share ÷ ratio, open order quantities and prices
@@ -217,7 +230,7 @@ Accounts:
   last available close and the event is flagged as *terms unknown*. Open orders
   are cancelled.
 
-## 8. Interest and financing (`interest.ts`)
+## 8. Interest and financing (`simulation.ts`)
 
 - **Cash interest** (optional, default off): the 3-month Treasury bill rate
   minus a configurable spread (default 0.5 %), floored at zero.
@@ -225,10 +238,13 @@ Accounts:
 - **Borrow fee**: 0.30 % per year on short market value (general collateral);
   hard-to-borrow rates are not modelled.
 - **Model money-market fund**: NAV fixed at $1.00, daily yield equal to the
-  3-month T-bill rate minus a 0.15 % expense ratio, distributed monthly.
-- **Treasury bills**: synthetic 13-week bills priced from the 3-month T-bill
-  discount rate (bank discount basis), held to maturity at par or marked at the
-  current rate for the remaining days.
+  3-month T-bill rate minus a 0.15 % expense ratio, distributed at the first
+  session of each month. Labelled *derived* in historical datasets (its yield
+  comes from the genuine T-bill series; it is not a real fund's history).
+  Orders execute at $1.00 at the close.
+- **Treasury exposure** is available through Treasury bill and bond ETFs (BIL,
+  SHY, IEF, TLT) with their real histories. Individual synthetic bill and note
+  instruments are planned (ROADMAP.md) but not implemented.
 
 ## 9. Short selling and margin (`margin.ts`)
 
@@ -247,6 +263,9 @@ Accounts:
   during the week because players cannot act mid-week; this is deliberately
   strict.
 - Shorts cannot be opened below $1.00 per share or in mutual funds.
+- A cash account whose cash turns negative (for example through option
+  exercise) sells its largest long positions at the next open to restore it.
+  If equity falls to zero or below, every position is closed at the next open.
 
 ## 10. Options (synthetic, `options.ts`)
 
@@ -266,16 +285,29 @@ labelled as such**:
   60-day realised volatility) × 1.10, blended with VIX for index ETFs when VIX
   is in the dataset; skew σ(K) = σ_ATM × (1 − 0.6 × ln(K/S)), clipped to
   [0.5, 2.5] × σ_ATM.
-- **Execution**: at the session open's model price (underlying open), half
-  spread = max($0.025, 3 % of premium). Limit orders are checked at the open
-  only.
+- **Execution**: market and limit orders only, at the session open's model
+  price (underlying open), half spread = max($0.025, 3 % of premium). Limit
+  orders are checked at the open only.
+- **Spreads are entered leg by leg**: a short leg counts as part of a spread
+  only when the covering long leg is already held. (Multi-leg orders are not
+  yet supported.)
+- **Exercise booking**: exercise and assignment close the option at its
+  intrinsic value and trade the shares at the settlement price. Total P&L is
+  identical to tax-basis booking (strike plus premium); only the split between
+  option P&L and stock P&L differs.
+- **Splits of the underlying** adjust the contract: strike ÷ ratio and
+  multiplier × ratio, preserving value.
 - **Expiry**: at the close of the expiration day, options in the money by
   $0.01 or more are exercised/assigned automatically; others expire worthless.
   Long calls/puts deliver or receive 100 shares at the strike. In a cash
   account, an ITM long option that cannot be paid for is closed at intrinsic
   value instead.
 - **Early assignment**: a short call is assigned at the close before an
-  ex-dividend date if the dividend exceeds its remaining extrinsic value.
+  ex-dividend date if the dividend exceeds its remaining extrinsic value. This
+  requires the dividend's announcement date to be in the dataset (otherwise the
+  engine would be using a date it could not yet know); free price sources do
+  not provide declaration dates, so on most historical datasets this rule
+  cannot trigger.
 - **Requirements**: long options are paid in full; covered calls need the
   shares; cash-secured puts reserve strike × 100; defined-risk spreads reserve
   the maximum loss; uncovered writing (advanced level only) uses
@@ -296,10 +328,18 @@ labelled as such**:
 - **Expiry**: cash-settled at the final settlement price (the index close on
   expiration day; the real special opening quotation is not available).
 - **Rolling**: closing the front contract and opening the next, as two orders.
+- **Execution**: futures orders use the same daily-bar rules as stocks against a
+  bar derived from the index bar (each price × the carry factor), with a
+  half-tick spread and 0.5 bp slippage (none in Simplified realism) and no
+  volume cap.
+- Only cash-settled equity index futures are offered. Physically settled
+  contracts (commodities, Treasuries) are not simulated because their
+  contract-level histories are not available.
 
 ## 12. Benchmarks (`benchmarks.ts`)
 
-Benchmarks are passive strategies executed by the same engine with the same
+Benchmarks invest 99.5 % of capital at the start (the rest covers costs) and
+are passive strategies executed by the same engine with the same
 starting capital, cost model, calendar and settlement rules:
 
 - **Buy and hold** (S&P 500 TR proxy = SPY, Nasdaq-100 proxy = QQQ, broad
@@ -307,7 +347,9 @@ starting capital, cost model, calendar and settlement rules:
   at the first session's open, dividends reinvested at the next open after
   payment, fractional shares allowed.
 - **60/40**: 60 % equity proxy and 40 % aggregate bond proxy, rebalanced to
-  target at the first session of each calendar quarter.
+  target at the first session of each calendar quarter (sells and buys are
+  placed together; buys are funded by the same-session sales, which are
+  processed first).
 - **Cash only**: starting capital, no interest.
 - **T-bills**: starting capital accruing the 3-month T-bill rate daily.
 
@@ -341,14 +383,22 @@ marked unavailable for that period instead of being approximated.
 - A prediction records instrument, direction, optional target price or
   percentage move, horizon in weeks, confidence (50–100 %) and the reference
   price at the decision point.
-- Evaluation at the horizon: **direction** (sign of move vs prediction, with a
-  ±0.5 % neutral band), **magnitude** (absolute error of predicted vs realised
+- Evaluation at the horizon: **direction** (realised direction vs prediction,
+  with a neutral band of ±1 % × √(horizon in weeks)), **magnitude** (absolute error of predicted vs realised
   move), **timing** (whether the target was reached within the horizon, and
   when), and **calibration** (Brier score across predictions). Decision quality
   is reported separately from outcome: did the player follow their stated exit
   plan and sizing rationale?
 
-## 15. Known limitations
+## 15. Mystery mode presentation
+
+All dates sent to the browser are shifted by a whole number of weeks so the
+start falls in "Year 1" (weekdays are preserved), four-digit years in text are
+replaced by "[year]", and on historical datasets stock names and tickers are
+replaced by neutral aliases. The shift happens on the server; the engine and
+saved games use real dates.
+
+## 16. Known limitations
 
 - Daily bars only; intraday ordering is unknown (handled by §4.2).
 - Spreads, slippage and borrow fees are modelled, not historical.
@@ -356,3 +406,6 @@ marked unavailable for that period instead of being approximated.
 - Point-in-time index membership is not available from free sources; the
   universe is curated and documented in DATA_SOURCES.md.
 - Taxes are not modelled.
+- Multi-leg option orders, Treasury bill/note instruments, foreign-currency
+  cash balances and physically settled futures are not implemented yet
+  (ROADMAP.md).

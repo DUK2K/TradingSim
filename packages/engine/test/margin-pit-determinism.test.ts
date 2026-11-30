@@ -12,8 +12,7 @@ import {
   type CorporateAction,
   type MarketData,
 } from '../src/index.js';
-import { reconciliationGap } from './accounting.test.js';
-import { cfg, flatBars, inst, makeMarket, START, END } from './fixtures.js';
+import { cfg, flatBars, inst, makeMarket, START, END, reconciliationGap } from './fixtures.js';
 
 const margin = (extra = {}) => cfg({ accountType: 'margin', allowShort: true, maxLeverage: 2, ...extra });
 

@@ -1,28 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACCT, D, Simulation, balance, positionBasis, positionQty, trialBalance, type CorporateAction } from '../src/index.js';
-import { cfg, flatBars, inst, makeMarket, START, END } from './fixtures.js';
-
-/** equity − contributions − (income − expenses + unrealised + accruals); must be exactly 0. */
-export function reconciliationGap(sim: Simulation): string {
-  const L = sim.state.ledger;
-  const v = sim.valuation(sim.state.decisionDate);
-  const income = ['income:realized', 'income:dividends', 'income:interest', 'income:futures'].reduce((s, a) => s.minus(balance(L, a)), D(0));
-  const expenses = ['expense:commissions', 'expense:fees', 'expense:borrow', 'expense:margin_interest', 'expense:short_dividends'].reduce((s, a) => s.plus(balance(L, a)), D(0));
-  let unrealized = D(0);
-  for (const m of v.marks) {
-    const pos = sim.state.positions[m.instrumentId];
-    if (!pos) continue;
-    const kind = sim.instrument(m.instrumentId)?.kind;
-    if (kind === 'future') {
-      unrealized = unrealized.plus(m.marketValue);
-      continue;
-    }
-    const basis = positionBasis(pos);
-    unrealized = unrealized.plus(pos.side === 'long' ? m.marketValue.minus(basis) : m.marketValue.plus(basis));
-  }
-  const contributions = balance(L, ACCT.contributions).negated();
-  return v.equity.minus(contributions).minus(income.minus(expenses).plus(unrealized).plus(v.accrued)).toString();
-}
+import { ACCT, Simulation, balance, positionBasis, positionQty, trialBalance, type CorporateAction } from '../src/index.js';
+import { cfg, flatBars, inst, makeMarket, reconciliationGap, START, END } from './fixtures.js';
 
 describe('order timing and basic accounting', () => {
   it('executes a market order at the next session open, never at the decision-day close', () => {

@@ -200,6 +200,33 @@ export async function buildHistoricalDataset(opts: BuildOptions): Promise<{ path
     }
   }
 
+  // Model money-market fund: $1 NAV with the genuine 3-month T-bill yield (labelled derived).
+  const bill = observations.filter((o) => o.seriesId === 'DGS3MO').sort((a, b) => (a.period < b.period ? -1 : 1));
+  if (bill.length) {
+    const first = bill.find((o) => o.period >= opts.from)?.period ?? opts.from;
+    const mmfSessions = cal.sessionsBetween(cal.sessionOnOrAfter(first), cal.sessionOnOrBefore(opts.to));
+    instruments.push({
+      id: 'US:MODEL-MMF',
+      symbol: 'MMF',
+      name: 'Model money-market fund (3-month T-bill yield − 0.15 %)',
+      kind: 'money_market',
+      assetClass: 'cash',
+      country: 'United States',
+      region: 'United States',
+      currency: 'USD',
+      firstDate: mmfSessions[0],
+      lastDate: mmfSessions[mmfSessions.length - 1],
+      expenseRatio: 0.0015,
+      provenance: 'derived',
+      source: 'Derived from FRED DGS3MO (Board of Governors of the Federal Reserve System)',
+      tradable: true,
+      shortable: false,
+      optionable: false,
+      description: 'Not a real fund: a $1.00-NAV money-market model whose income accrues daily at the 3-month Treasury yield minus a 0.15 % expense ratio.',
+    });
+    barsById.set('US:MODEL-MMF', { bars: mmfSessions.map((d) => ({ date: d, open: 1, high: 1, low: 1, close: 1, volume: 0 })), dividends: [], splits: [], source: 'derived', notes: [] });
+  }
+
   // News and calendar.
   const instMap = new Map(instruments.map((x) => [x.id, x]));
   const obsMap = new Map<string, SeriesObservation[]>();

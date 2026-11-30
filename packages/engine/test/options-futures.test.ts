@@ -16,8 +16,7 @@ import {
   tradeStats,
   type DailySnapshot,
 } from '../src/index.js';
-import { reconciliationGap } from './accounting.test.js';
-import { cfg, flatBars, inst, makeMarket, START, END } from './fixtures.js';
+import { cfg, flatBars, inst, makeMarket, START, END, reconciliationGap } from './fixtures.js';
 
 describe('option pricing models', () => {
   const base = { S: 100, K: 100, T: 0.5, r: 0.03, q: 0.01, sigma: 0.25 };
