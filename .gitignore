@@ -1,0 +1,18 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+coverage/
+# Locally fetched historical data is never committed (provider licensing).
+data/cache/
+data/datasets/
+data/userdata/
+data/exports/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+test-results/
+playwright-report/

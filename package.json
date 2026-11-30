@@ -1,0 +1,38 @@
+{
+  "name": "tradingsim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Historical financial market simulation and investment learning platform",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "packages/engine",
+    "packages/data",
+    "packages/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build -w apps/web",
+    "start": "npm run build && npm run serve",
+    "serve": "node --disable-warning=ExperimentalWarning --import tsx packages/server/src/main.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node --disable-warning=ExperimentalWarning --import tsx scripts/e2e-smoke.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
+    "data:synthetic": "node --disable-warning=ExperimentalWarning --import tsx packages/data/src/cli.ts synthetic",
+    "data:fetch": "node --disable-warning=ExperimentalWarning --import tsx packages/data/src/cli.ts fetch",
+    "data:build": "node --disable-warning=ExperimentalWarning --import tsx packages/data/src/cli.ts build",
+    "data:validate": "node --disable-warning=ExperimentalWarning --import tsx packages/data/src/cli.ts validate",
+    "data:info": "node --disable-warning=ExperimentalWarning --import tsx packages/data/src/cli.ts info"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
