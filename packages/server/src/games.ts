@@ -20,7 +20,6 @@ import {
   defaultBenchmarks,
   exportSessionLog,
   sha256Hex,
-  stringifyState,
   weekStart,
   type CommandType,
   type GameMode,
@@ -373,7 +372,7 @@ export class GameManager {
       bench.advance();
       const week = sim.advanceWeek();
       const review = buildWeeklyReview(sim, week, bench.results(), marketIdsFor(g.md));
-      this.store.db.run('INSERT OR REPLACE INTO game_reviews (game_id, week_index, review) VALUES (?,?,?)', id, week.weekIndex, stringifyState(review));
+      this.store.db.run('INSERT OR REPLACE INTO game_reviews (game_id, week_index, review) VALUES (?,?,?)', id, week.weekIndex, JSON.stringify(review));
       return review;
     });
   }

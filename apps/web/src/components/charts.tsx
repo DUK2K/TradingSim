@@ -1,0 +1,280 @@
+import { useEffect, useRef } from 'react';
+import {
+  AreaSeries,
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
+  createChart,
+  createSeriesMarkers,
+  type IChartApi,
+  type SeriesMarker,
+  type Time,
+} from 'lightweight-charts';
+import { isMystery } from '../format';
+import { atr, bollinger, ema, macd, obv, rsi, sma, type Bar, type Point } from '../indicators';
+
+function css(name: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
+}
+/** The chart library needs concrete colours: resolve "var(--x)" references. */
+function color(c: string) {
+  const m = /^var\((--[\w-]+)\)$/.exec(c.trim());
+  return m ? css(m[1]) : c;
+}
+
+function timeToIso(t: Time): string {
+  if (typeof t === 'string') return t;
+  if (typeof t === 'number') return new Date(t * 1000).toISOString().slice(0, 10);
+  return `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function label(t: Time) {
+  const d = timeToIso(t);
+  const y = +d.slice(0, 4);
+  const yl = isMystery() ? `Y${y - 1999}` : String(y);
+  return `${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]} ${yl}`;
+}
+/** Axis ticks: years, months or days depending on zoom (TickMarkType 0/1/2). */
+function tick(t: Time, type: number) {
+  const d = timeToIso(t);
+  const y = +d.slice(0, 4);
+  const yl = isMystery() ? `Y${y - 1999}` : String(y);
+  if (type === 0) return yl;
+  if (type === 1) return MONTHS[+d.slice(5, 7) - 1];
+  return String(+d.slice(8, 10));
+}
+
+function baseChart(el: HTMLElement): IChartApi {
+  return createChart(el, {
+    autoSize: true,
+    layout: { background: { type: ColorType.Solid, color: css('--panel') }, textColor: css('--muted'), fontSize: 11, panes: { separatorColor: css('--border') } },
+    grid: { vertLines: { color: css('--chart-grid') }, horzLines: { color: css('--chart-grid') } },
+    crosshair: { mode: CrosshairMode.Normal },
+    rightPriceScale: { borderColor: css('--border') },
+    timeScale: { borderColor: css('--border'), tickMarkFormatter: (t: Time, type: number) => tick(t, type) },
+    localization: { timeFormatter: (t: Time) => label(t) },
+  });
+}
+
+export interface IndicatorSet {
+  sma20?: boolean;
+  sma50?: boolean;
+  sma200?: boolean;
+  ema20?: boolean;
+  bollinger?: boolean;
+  volume?: boolean;
+  rsi?: boolean;
+  macd?: boolean;
+  atr?: boolean;
+  obv?: boolean;
+}
+
+export function PriceChart({ bars, trades = [], type = 'candle', indicators = {}, compare = [], height = 420, visibleFrom }: { bars: Bar[]; trades?: Array<{ date: string; action: string; quantity: string; price: number }>; type?: 'candle' | 'line'; indicators?: IndicatorSet; compare?: Array<{ label: string; color: string; bars: Bar[] }>; height?: number; visibleFrom?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current || !bars.length) return;
+    const chart = baseChart(ref.current);
+    const up = css('--pos');
+    const down = css('--neg');
+    const comparing = compare.length > 0;
+    const norm = (bs: Bar[]): Point[] => bs.map((b) => ({ time: b.date, value: (b.close / bs[0].close - 1) * 100 }));
+    let main;
+    if (comparing) {
+      main = chart.addSeries(LineSeries, { color: css('--accent'), lineWidth: 2, priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(1)}%` } });
+      main.setData(norm(bars) as never);
+      for (const c of compare) {
+        const s = chart.addSeries(LineSeries, { color: color(c.color), lineWidth: 1, priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(1)}%` } });
+        const first = c.bars.find((b) => b.date >= bars[0].date);
+        if (first) s.setData(c.bars.filter((b) => b.date >= bars[0].date).map((b) => ({ time: b.date, value: (b.close / first.close - 1) * 100 })) as never);
+      }
+    } else if (type === 'candle') {
+      main = chart.addSeries(CandlestickSeries, { upColor: up, downColor: down, borderVisible: false, wickUpColor: up, wickDownColor: down });
+      main.setData(bars.map((b) => ({ time: b.date, open: b.open, high: b.high, low: b.low, close: b.close })) as never);
+    } else {
+      main = chart.addSeries(AreaSeries, { lineColor: css('--accent'), topColor: 'rgba(59,130,246,0.25)', bottomColor: 'rgba(59,130,246,0.02)', lineWidth: 2 });
+      main.setData(bars.map((b) => ({ time: b.date, value: b.close })) as never);
+    }
+    if (!comparing) {
+      const line = (pts: Point[], color: string, width = 1, pane = 0) => {
+        const s = chart.addSeries(LineSeries, { color, lineWidth: width as 1, priceLineVisible: false, lastValueVisible: false }, pane);
+        s.setData(pts as never);
+        return s;
+      };
+      if (indicators.sma20) line(sma(bars, 20), '#f59e0b');
+      if (indicators.sma50) line(sma(bars, 50), '#a78bfa');
+      if (indicators.sma200) line(sma(bars, 200), '#f472b6');
+      if (indicators.ema20) line(ema(bars, 20), '#22d3ee');
+      if (indicators.bollinger) {
+        const bb = bollinger(bars);
+        line(bb.upper, '#94a3b8');
+        line(bb.lower, '#94a3b8');
+        line(bb.mid, '#64748b');
+      }
+      if (indicators.volume !== false) {
+        const vol = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });
+        vol.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+        vol.setData(bars.map((b, i) => ({ time: b.date, value: b.volume, color: i > 0 && b.close < bars[i - 1].close ? 'rgba(239,68,68,0.35)' : 'rgba(34,197,94,0.35)' })) as never);
+      }
+      let pane = 1;
+      if (indicators.rsi) {
+        const s = line(rsi(bars), '#f59e0b', 1, pane++);
+        s.createPriceLine({ price: 70, color: '#64748b', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+        s.createPriceLine({ price: 30, color: '#64748b', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+      }
+      if (indicators.macd) {
+        const m = macd(bars);
+        const p = pane++;
+        const h = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, p);
+        h.setData(m.hist.map((x) => ({ ...x, color: x.value >= 0 ? 'rgba(34,197,94,0.5)' : 'rgba(239,68,68,0.5)' })) as never);
+        line(m.macd, '#38bdf8', 1, p);
+        line(m.signal, '#f59e0b', 1, p);
+      }
+      if (indicators.atr) line(atr(bars), '#a78bfa', 1, pane++);
+      if (indicators.obv) line(obv(bars), '#22d3ee', 1, pane++);
+      const panes = chart.panes() as Array<{ setStretchFactor?: (f: number) => void; setHeight: (h: number) => void }>;
+      if (panes.length > 1) {
+        panes[0].setStretchFactor?.(3);
+        for (let i = 1; i < panes.length; i++) {
+          if (panes[i].setStretchFactor) panes[i].setStretchFactor!(1);
+          else panes[i].setHeight(100);
+        }
+      }
+      const markers: SeriesMarker<Time>[] = trades
+        .filter((t) => t.date >= bars[0].date)
+        .map((t) => {
+          const buy = t.action === 'buy' || t.action === 'cover';
+          return { time: t.date as Time, position: buy ? 'belowBar' : 'aboveBar', color: buy ? up : down, shape: buy ? 'arrowUp' : 'arrowDown', text: `${t.action} ${t.quantity}` };
+        });
+      if (markers.length) createSeriesMarkers(main, markers.sort((a, b) => (timeToIso(a.time) < timeToIso(b.time) ? -1 : 1)));
+    }
+    chart.timeScale().fitContent();
+    if (visibleFrom && !comparing && visibleFrom > bars[0].date) {
+      try {
+        chart.timeScale().setVisibleRange({ from: visibleFrom as Time, to: bars[bars.length - 1].date as Time });
+      } catch {
+        /* range outside data: keep fitContent */
+      }
+    }
+    return () => chart.remove();
+  }, [bars, trades, type, JSON.stringify(indicators), compare, visibleFrom]);
+  return <div ref={ref} className="chart" style={{ height }} />;
+}
+
+export function LineChart({ series, height = 260, percent = false, histogram }: { series: Array<{ label: string; color: string; data: Point[]; width?: number }>; height?: number; percent?: boolean; histogram?: { data: Point[]; color?: string } }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const chart = baseChart(ref.current);
+    const fmt = percent ? { type: 'custom' as const, formatter: (v: number) => `${v.toFixed(1)}%` } : undefined;
+    if (histogram) {
+      const h = chart.addSeries(HistogramSeries, { color: color(histogram.color ?? 'var(--accent)'), priceFormat: fmt });
+      h.setData(histogram.data as never);
+    }
+    for (const s of series) {
+      if (!s.data.length) continue;
+      const ls = chart.addSeries(LineSeries, { color: color(s.color), lineWidth: (s.width ?? 2) as 1, priceFormat: fmt, priceLineVisible: false });
+      ls.setData(s.data as never);
+    }
+    chart.timeScale().fitContent();
+    return () => chart.remove();
+  }, [series, percent, histogram]);
+  return (
+    <div>
+      <div ref={ref} className="chart" style={{ height }} />
+      {series.length > 1 && (
+        <div className="legend">
+          {series.map((s) => (
+            <span key={s.label}>
+              <i style={{ background: s.color }} />
+              {s.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Sparkline({ values, width = 90, height = 26 }: { values: number[]; width?: number; height?: number }) {
+  if (!values || values.length < 2) return <svg width={width} height={height} />;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * width},${height - ((v - min) / (max - min || 1)) * (height - 2) - 1}`).join(' ');
+  const up = values[values.length - 1] >= values[0];
+  return (
+    <svg width={width} height={height} aria-hidden>
+      <polyline points={pts} fill="none" stroke={up ? 'var(--pos)' : 'var(--neg)'} strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function BarsH({ rows, format }: { rows: Array<{ label: string; value: number }>; format: (v: number) => string }) {
+  const max = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
+  return (
+    <div className="bars-h">
+      {rows.map((r) => (
+        <div className="bar" key={r.label}>
+          <span className="nowrap" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.label}>
+            {r.label}
+          </span>
+          <span className="track">
+            <span className="fill" style={{ left: r.value >= 0 ? '50%' : `${50 - (Math.abs(r.value) / max) * 50}%`, width: `${(Math.abs(r.value) / max) * 50}%`, background: r.value >= 0 ? 'var(--pos)' : 'var(--neg)' }} />
+          </span>
+          <span className={`num right ${r.value >= 0 ? 'pos' : 'neg'}`}>{format(r.value)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function PayoffChart({ points, spot, breakevens }: { points: Array<{ price: number; pnl: number }>; spot: number; breakevens: number[] }) {
+  if (!points.length) return null;
+  const W = 600;
+  const H = 220;
+  const xs = points.map((p) => p.price);
+  const ys = points.map((p) => p.pnl);
+  const xmin = Math.min(...xs);
+  const xmax = Math.max(...xs);
+  const ymin = Math.min(0, ...ys);
+  const ymax = Math.max(0, ...ys);
+  const X = (x: number) => ((x - xmin) / (xmax - xmin || 1)) * (W - 40) + 30;
+  const Y = (y: number) => H - 20 - ((y - ymin) / (ymax - ymin || 1)) * (H - 40);
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${X(p.price).toFixed(1)},${Y(p.pnl).toFixed(1)}`).join(' ');
+  return (
+    <div className="payoff">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <line x1={30} x2={W - 10} y1={Y(0)} y2={Y(0)} stroke="var(--border)" />
+        <line x1={X(spot)} x2={X(spot)} y1={10} y2={H - 20} stroke="var(--accent)" strokeDasharray="4 3" />
+        {breakevens.map((b) => (
+          <line key={b} x1={X(b)} x2={X(b)} y1={10} y2={H - 20} stroke="var(--warn)" strokeDasharray="2 3" />
+        ))}
+        <path d={path} fill="none" stroke="var(--pos)" strokeWidth={2} />
+        <text x={32} y={14} fill="var(--muted)" fontSize="11">P&L at expiration</text>
+        <text x={X(spot) + 4} y={H - 24} fill="var(--accent)" fontSize="11">spot {spot.toFixed(2)}</text>
+        <text x={32} y={H - 4} fill="var(--muted)" fontSize="10">{xmin.toFixed(0)}</text>
+        <text x={W - 40} y={H - 4} fill="var(--muted)" fontSize="10">{xmax.toFixed(0)}</text>
+      </svg>
+    </div>
+  );
+}
+
+/** Market heatmap tiles coloured by return. */
+export function Heatmap({ items, onClick }: { items: Array<{ id: string; label: string; value: number | null; group?: string }>; onClick?: (id: string) => void }) {
+  const color = (v: number | null) => {
+    if (v === null) return '#475569';
+    const a = Math.min(1, Math.abs(v) / 0.08);
+    return v >= 0 ? `rgba(22,163,74,${0.25 + 0.75 * a})` : `rgba(220,38,38,${0.25 + 0.75 * a})`;
+  };
+  return (
+    <div className="heatmap">
+      {items.map((i) => (
+        <div key={i.id} className="tile" style={{ background: color(i.value) }} onClick={() => onClick?.(i.id)} title={i.group}>
+          <b>{i.label}</b>
+          <span>{i.value === null ? '—' : `${i.value >= 0 ? '+' : ''}${(i.value * 100).toFixed(1)}%`}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

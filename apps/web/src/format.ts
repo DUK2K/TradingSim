@@ -1,0 +1,87 @@
+/** Display formatting. In mystery mode dates arrive shifted to the year 2000 and are shown relative ("Year 1"). */
+let mystery = false;
+export function setMystery(m: boolean) {
+  mystery = m;
+}
+export function isMystery() {
+  return mystery;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function fmtDate(d: string | null | undefined, opts: { weekday?: boolean } = {}): string {
+  if (!d) return '—';
+  const y = +d.slice(0, 4);
+  const m = +d.slice(5, 7);
+  const day = +d.slice(8, 10);
+  const wd = DAYS[new Date(Date.UTC(y, m - 1, day)).getUTCDay()];
+  const yearLabel = mystery ? `Year ${y - 1999}` : String(y);
+  return `${opts.weekday ? wd + ' ' : ''}${day} ${MONTHS[m - 1]} ${yearLabel}`;
+}
+
+export function fmtMonth(d: string): string {
+  const y = +d.slice(0, 4);
+  return `${MONTHS[+d.slice(5, 7) - 1]} ${mystery ? `Y${y - 1999}` : y}`;
+}
+
+const num = (x: unknown) => (typeof x === 'string' ? Number(x) : (x as number));
+
+export function money(x: unknown, dp = 2): string {
+  const v = num(x);
+  if (x === null || x === undefined || !Number.isFinite(v)) return '—';
+  return (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+
+export function compactMoney(x: unknown): string {
+  const v = num(x);
+  if (x === null || x === undefined || !Number.isFinite(v)) return '—';
+  const a = Math.abs(v);
+  const s = a >= 1e12 ? `${(a / 1e12).toFixed(2)}T` : a >= 1e9 ? `${(a / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}K` : a.toFixed(0);
+  return (v < 0 ? '−$' : '$') + s;
+}
+
+export function price(x: unknown): string {
+  const v = num(x);
+  if (x === null || x === undefined || !Number.isFinite(v)) return '—';
+  return v.toLocaleString('en-US', { minimumFractionDigits: Math.abs(v) < 1 ? 4 : 2, maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2 });
+}
+
+export function pct(x: unknown, dp = 2, signed = true): string {
+  const v = num(x);
+  if (x === null || x === undefined || !Number.isFinite(v)) return '—';
+  const s = (v * 100).toFixed(dp);
+  return `${signed && v > 0 ? '+' : ''}${s.replace('-', '−')} %`;
+}
+
+export function n(x: unknown, dp = 2): string {
+  const v = num(x);
+  if (x === null || x === undefined || !Number.isFinite(v)) return '—';
+  return v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+
+export function qty(x: unknown): string {
+  const v = num(x);
+  if (!Number.isFinite(v)) return '—';
+  return v.toLocaleString('en-US', { maximumFractionDigits: 6 });
+}
+
+export function cls(v: unknown): string {
+  const x = num(v);
+  if (!Number.isFinite(x) || x === 0) return '';
+  return x > 0 ? 'pos' : 'neg';
+}
+
+export function provenanceLabel(p: string): string {
+  return (
+    {
+      historical: 'Historical record',
+      historical_record: 'Historical record',
+      data_derived: 'Data-derived notice',
+      educational_summary: 'Educational summary',
+      synthetic: 'Synthetic',
+      model: 'Model-priced (synthetic)',
+      derived: 'Derived',
+    } as Record<string, string>
+  )[p] ?? p;
+}
