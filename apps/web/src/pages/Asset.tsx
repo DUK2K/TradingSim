@@ -3,9 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api, enc } from '../api';
 import { PriceChart, type IndicatorSet } from '../components/charts';
 import { Term } from '../components/Term';
-import { Badge, Card, DataTable, ErrorBox, Loading, Seg, Stat, useAsync } from '../components/ui';
+import { Badge, Card, DataTable, ErrorBox, Loading, More, Section, Seg, Stat, useAsync } from '../components/ui';
 import { useApp } from '../context';
-import { cls, compactMoney, fmtDate, money, n, pct, price, provenanceLabel } from '../format';
+import { cls, compactMoney, fmtDate, money, n, pct, price, provenanceLabel, signedMoney } from '../format';
 import { resample } from '../indicators';
 
 const RANGES: Array<[string, number]> = [['3M', 92], ['6M', 183], ['1Y', 366], ['3Y', 1096], ['5Y', 1827], ['Max', 12000]];
@@ -13,13 +13,14 @@ const RANGES: Array<[string, number]> = [['3M', 92], ['6M', 183], ['1Y', 366], [
 export default function AssetPage() {
   const { id: raw } = useParams();
   const id = decodeURIComponent(raw ?? '');
-  const { game, refreshKey, openTicket, canTrade } = useApp();
+  const { game, refreshKey, openTicket, canTrade, easy } = useApp();
   const nav = useNavigate();
   const [range, setRange] = useState('1Y');
   const [tf, setTf] = useState<'D' | 'W' | 'M'>('D');
   const [ctype, setCtype] = useState<'candle' | 'line'>('candle');
   const [ind, setInd] = useState<IndicatorSet>({ sma50: true, volume: true });
   const [compare, setCompare] = useState(false);
+  const [chartOpts, setChartOpts] = useState(false);
   const days = RANGES.find((r) => r[0] === range)![1];
   const detail = useAsync<any>(() => api.get(`/api/games/${game!.id}/instruments/${enc(id)}`), [id, game!.id, refreshKey]);
   const bars = useAsync<any>(() => api.get(`/api/games/${game!.id}/instruments/${enc(id)}/bars?days=${days + 300}`), [id, game!.id, refreshKey, days]);
@@ -37,54 +38,23 @@ export default function AssetPage() {
   const isEquity = i.kind === 'stock';
   const isFund = i.kind === 'etf' || i.kind === 'mutual_fund' || i.kind === 'money_market';
   const toggle = (k: keyof IndicatorSet) => setInd((s) => ({ ...s, [k]: !s[k] }));
-  return (
-    <div className="col">
-      <div className="page-title">
-        <div>
-          <h1>
-            {i.symbol} <span className="muted" style={{ fontWeight: 400 }}>{i.name}</span>
-          </h1>
-          <div className="row small">
-            <Badge kind={i.provenance} />
-            <span className="pill">{i.kind.replace('_', ' ')}</span>
-            {i.sector && <span className="pill">{i.sector}</span>}
-            {i.industry && <span className="pill">{i.industry}</span>}
-            {i.region && i.region !== 'United States' && <span className="pill">{i.region}</span>}
-            {i.status !== 'active' && <span className="badge warn">{i.status.replace('_', ' ')}{i.delistedOn ? ` ${fmtDate(i.delistedOn)}` : ''}</span>}
-          </div>
-        </div>
-        <div className="row">
-          <div className="stat right">
-            <span className="value">{price(m.price)}</span>
-            <span className={`sub ${cls(m.change1d)}`}>{pct(m.change1d)} last session</span>
-          </div>
-          {canTrade && i.tradable && i.status === 'active' && i.kind !== 'index' && (
-            <>
-              <button className="buy" onClick={() => openTicket({ instrumentId: id, action: d.position?.side === 'short' ? 'cover' : 'buy' })}>{d.position?.side === 'short' ? 'Cover' : 'Buy'}</button>
-              {d.position && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: d.position.side === 'long' ? 'sell' : 'short' })}>{d.position.side === 'long' ? 'Sell' : 'Short more'}</button>}
-              {!d.position && game!.config.accountType === 'margin' && game!.config.allowShort && i.shortable && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'short' })}>Short</button>}
-            </>
-          )}
-          {d.optionsAvailable && <button onClick={() => nav(`/derivatives?underlying=${enc(id)}`)}>Options chain</button>}
-        </div>
-      </div>
-      {i.description && <p className="muted">{i.description}</p>}
-      <Card>
-        <div className="row" style={{ marginBottom: 8 }}>
-          <Seg value={range} onChange={setRange} options={RANGES.map(([k]) => [k, k])} />
-          <Seg value={tf} onChange={setTf} options={[['D', 'Daily'], ['W', 'Weekly'], ['M', 'Monthly']]} />
-          <Seg value={ctype} onChange={setCtype} options={[['candle', 'Candles'], ['line', 'Line']]} />
-          <span className="small muted">Indicators:</span>
-          {([['sma20', 'SMA 20'], ['sma50', 'SMA 50'], ['sma200', 'SMA 200'], ['ema20', 'EMA 20'], ['bollinger', 'Bollinger'], ['volume', 'Volume'], ['rsi', 'RSI'], ['macd', 'MACD'], ['atr', 'ATR'], ['obv', 'OBV']] as Array<[keyof IndicatorSet, string]>).map(([k, l]) => (
-            <label key={k} className="check small"><input type="checkbox" checked={!!ind[k]} onChange={() => toggle(k)} />{l}</label>
-          ))}
-          <label className="check small"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Compare with market</label>
-        </div>
-        {bars.loading && !bars.data ? <Loading /> : shown.length ? (
-          <PriceChart bars={shown} trades={bars.data.trades} type={ctype} indicators={ind} compare={compare && benchBars.data ? [{ label: 'Market', color: '#f59e0b', bars: benchBars.data.bars }] : []} height={ind.rsi || ind.macd || ind.atr || ind.obv ? 520 : 400} visibleFrom={visibleFrom} />
-        ) : <p className="muted">No price history yet.</p>}
-        <p className="small muted" style={{ marginTop: 6 }}>Prices are adjusted for splits known at the simulated date so history is comparable; trades are shown as arrows. Indicators use only data available at the simulated date. {bars.data?.splits?.length ? `Splits: ${bars.data.splits.map((s: any) => `${s.ratioTo}:${s.ratioFrom} on ${fmtDate(s.exDate)}`).join(', ')}.` : ''}</p>
-      </Card>
+  const posBlock = (
+    <div className="plain">
+      <h3>Your position</h3>
+      {d.position ? (
+        <dl className="kv-list">
+          <dt>{d.position.side === 'short' ? 'Shares (short)' : 'Shares'}</dt><dd>{d.position.side === 'short' ? '−' : ''}{d.position.quantity}</dd>
+          <dt><Term id="cost-basis">Average cost</Term></dt><dd>{price(d.position.averageCost)}</dd>
+          <dt>Value now</dt><dd>{money(d.position.marketValue)}</dd>
+          <dt><Term id="realized-pnl">Gain or loss (not yet sold)</Term></dt><dd className={cls(d.position.unrealizedPnl)}>{signedMoney(d.position.unrealizedPnl)}</dd>
+          <dt>Share of your portfolio</dt><dd>{pct(d.position.weight, 1, false)}</dd>
+        </dl>
+      ) : <p className="muted">You don’t hold {i.symbol}.</p>}
+      {d.fills.length > 0 && <><h4 style={{ marginTop: 14 }}>Your trades</h4><table><tbody>{d.fills.slice(-8).reverse().map((f: any) => <tr key={f.id}><td className="muted">{fmtDate(f.date)}</td><td>{f.action} {f.quantity}</td><td className="num">{price(f.price)}</td></tr>)}</tbody></table></>}
+    </div>
+  );
+  const details = (
+    <>
       <div className="grid g3">
         <Card title="Price and risk">
           <dl className="kv-list">
@@ -118,18 +88,7 @@ export default function AssetPage() {
             {m.lastFiling && <p className="small muted" style={{ marginTop: 6 }}>Latest filing used: {m.lastFiling.form} filed {fmtDate(m.lastFiling.filed)} (period ending {fmtDate(m.lastFiling.periodEnd)}).</p>}
           </Card>
         )}
-        <Card title="Your position">
-          {d.position ? (
-            <dl className="kv-list">
-              <dt>Quantity</dt><dd>{d.position.side === 'short' ? '−' : ''}{d.position.quantity}</dd>
-              <dt><Term id="cost-basis">Average cost</Term></dt><dd>{price(d.position.averageCost)}</dd>
-              <dt>Market value</dt><dd>{money(d.position.marketValue)}</dd>
-              <dt><Term id="realized-pnl">Unrealised P&L</Term></dt><dd className={cls(d.position.unrealizedPnl)}>{money(d.position.unrealizedPnl)}</dd>
-              <dt>Weight</dt><dd>{pct(d.position.weight, 1, false)}</dd>
-            </dl>
-          ) : <p className="muted">No position.</p>}
-          {d.fills.length > 0 && <><h4 style={{ marginTop: 10 }}>Your trades</h4><table><tbody>{d.fills.slice(-8).reverse().map((f: any) => <tr key={f.id}><td className="small">{fmtDate(f.date)}</td><td className="small">{f.action} {f.quantity}</td><td className="num small">{price(f.price)}</td></tr>)}</tbody></table></>}
-        </Card>
+        {posBlock}
       </div>
       {m.notes?.length > 0 && <p className="small muted">{m.notes.join(' ')}</p>}
       {isEquity && m.quarters?.length > 0 && (
@@ -168,6 +127,89 @@ export default function AssetPage() {
           )}
         </Card>
       </div>
+    </>
+  );
+  const factsBlock = (
+    <div className="plain">
+      <h3>Key facts</h3>
+      <dl className="kv-list">
+        <dt>Price range over the past year</dt><dd>{price(m.low52)} – {price(m.high52)}</dd>
+        <dt>Change over the past year</dt><dd className={cls(m.return1y)}>{pct(m.return1y)}</dd>
+        <dt><Term id="volatility">How much it moves (volatility)</Term></dt><dd>{pct(m.volatility1y, 0, false)} a year</dd>
+        <dt><Term id="dividend-yield">Dividend yield</Term></dt><dd>{pct(m.dividendYieldTTM, 2, false)}</dd>
+        {isFund && <><dt><Term id="expense-ratio">Yearly fund fee</Term></dt><dd>{i.expenseRatio !== undefined ? pct(i.expenseRatio, 2, false) : '—'}</dd></>}
+      </dl>
+    </div>
+  );
+  const ranges = (easy ? RANGES.filter((r) => r[0] !== 'Max') : RANGES).map(([k]) => [k, k] as [string, string]);
+  const chartControls = (
+    <div className="row">
+      <Seg value={tf} onChange={setTf} options={[['D', 'Daily'], ['W', 'Weekly'], ['M', 'Monthly']]} />
+      <Seg value={ctype} onChange={setCtype} options={[['candle', 'Candles'], ['line', 'Line']]} />
+      {([['sma20', 'SMA 20'], ['sma50', 'SMA 50'], ['sma200', 'SMA 200'], ['ema20', 'EMA 20'], ['bollinger', 'Bollinger'], ['volume', 'Volume'], ['rsi', 'RSI'], ['macd', 'MACD'], ['atr', 'ATR'], ['obv', 'OBV']] as Array<[keyof IndicatorSet, string]>).map(([k, l]) => (
+        <label key={k} className="check small"><input type="checkbox" checked={!!ind[k]} onChange={() => toggle(k)} />{l}</label>
+      ))}
+      <label className="check small"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Compare with market</label>
+    </div>
+  );
+  const effType = easy && !chartOpts ? 'line' : ctype;
+  const effInd: IndicatorSet = easy && !chartOpts ? {} : ind;
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <h1>
+            {i.symbol} <span className="muted" style={{ fontWeight: 400 }}>{i.name}</span>
+          </h1>
+          <div className="sub">
+            {[i.kind === 'etf' ? 'ETF' : i.kind.replace('_', ' '), i.sector, i.industry, i.region && i.region !== 'United States' ? i.region : null].filter(Boolean).join(' · ')}
+            {i.provenance !== 'historical' && <> · <Badge kind={i.provenance} /></>}
+            {i.status !== 'active' && <> · <span className="warn">{i.status.replace('_', ' ')}{i.delistedOn ? ` ${fmtDate(i.delistedOn)}` : ''}</span></>}
+          </div>
+        </div>
+        <div className="row" style={{ alignItems: 'center', gap: 18 }}>
+          <div className="right">
+            <div style={{ fontSize: 24, fontWeight: 650 }} className="tnum">{price(m.price)}</div>
+            <div className={`small ${cls(m.change1d)}`}>{pct(m.change1d)} on the last trading day</div>
+          </div>
+          {canTrade && i.tradable && i.status === 'active' && i.kind !== 'index' && (
+            <div className="row tight">
+              <button className="buy" onClick={() => openTicket({ instrumentId: id, action: d.position?.side === 'short' ? 'cover' : 'buy' })}>{d.position?.side === 'short' ? 'Buy to cover' : 'Buy'}</button>
+              {d.position && d.position.side === 'long' && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'sell' })}>Sell</button>}
+              {!easy && d.position?.side === 'short' && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'short' })}>Short more</button>}
+              {!easy && !d.position && game!.config.accountType === 'margin' && game!.config.allowShort && i.shortable && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'short' })}>Short</button>}
+            </div>
+          )}
+          {d.optionsAvailable && <button onClick={() => nav(`/derivatives?underlying=${enc(id)}`)}>Options</button>}
+        </div>
+      </div>
+      {i.description && <p className="lead" style={{ fontSize: 14.5 }}>{i.description}</p>}
+      <div className="card" style={{ marginTop: 12 }}>
+        <div className="row between" style={{ marginBottom: 10 }}>
+          <Seg value={range} onChange={setRange} options={ranges} />
+          {easy && <button className="link small" onClick={() => setChartOpts((v) => !v)} aria-expanded={chartOpts}>{chartOpts ? 'Hide chart options' : 'Chart options (candles, indicators)'}</button>}
+        </div>
+        {(!easy || chartOpts) && <div style={{ marginBottom: 10 }}>{chartControls}</div>}
+        {bars.loading && !bars.data ? <Loading /> : shown.length ? (
+          <PriceChart bars={shown} trades={bars.data.trades} type={effType} indicators={effInd} compare={compare && benchBars.data && (!easy || chartOpts) ? [{ label: 'Market', color: '#b45309', bars: benchBars.data.bars }] : []} height={effInd.rsi || effInd.macd || effInd.atr || effInd.obv ? 520 : easy ? 320 : 400} visibleFrom={visibleFrom} />
+        ) : <p className="muted">No price history yet.</p>}
+        <p className="note" style={{ marginTop: 8, marginBottom: 0 }}>Prices are adjusted for splits known at the simulated date; your trades are marked with arrows.{!easy || chartOpts ? ' Indicators use only data available at the simulated date.' : ''} {bars.data?.splits?.length ? `Splits: ${bars.data.splits.map((s: any) => `${s.ratioTo}:${s.ratioFrom} on ${fmtDate(s.exDate)}`).join(', ')}.` : ''}</p>
+      </div>
+      {easy ? (
+        <>
+          <div className="grid g2 section" style={{ gap: 28 }}>
+            {posBlock}
+            {factsBlock}
+          </div>
+          <Section>
+            <More label="Show details: risk, fundamentals, news and corporate actions">
+              <div className="col">{details}</div>
+            </More>
+          </Section>
+        </>
+      ) : (
+        <div className="col section">{details}</div>
+      )}
     </div>
   );
 }

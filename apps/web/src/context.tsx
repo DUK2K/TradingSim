@@ -32,6 +32,48 @@ export interface TicketPrefill {
   type?: string;
 }
 
+/** Everything typed into the order panel. Kept here so it survives Easy/Full switches and re-renders. */
+export interface TicketDraft {
+  instrumentId: string;
+  action: 'buy' | 'sell' | 'short' | 'cover';
+  type: 'market' | 'limit' | 'stop' | 'stop_limit' | 'trailing_stop';
+  sizeMode: 'qty' | 'dollars';
+  quantity: string;
+  notional: string;
+  limitPrice: string;
+  stopPrice: string;
+  trailKind: 'amount' | 'percent';
+  trailValue: string;
+  tif: 'day' | 'gtc' | 'gtd';
+  gtdDate: string;
+  takeProfit: string;
+  stopLoss: string;
+  note: string;
+}
+
+export type ViewMode = 'easy' | 'full';
+const VIEW_KEY = 'tsim.view';
+
+function draftFrom(p: TicketPrefill): TicketDraft {
+  return {
+    instrumentId: p.instrumentId ?? '',
+    action: p.action ?? 'buy',
+    type: (p.type as TicketDraft['type']) ?? 'market',
+    sizeMode: 'qty',
+    quantity: p.quantity ?? '',
+    notional: '',
+    limitPrice: '',
+    stopPrice: '',
+    trailKind: 'percent',
+    trailValue: '5',
+    tif: 'gtc',
+    gtdDate: '',
+    takeProfit: '',
+    stopLoss: '',
+    note: '',
+  };
+}
+
 interface Ctx {
   profile?: Profile;
   setProfile: (p?: Profile) => void;
@@ -44,9 +86,17 @@ interface Ctx {
   setGameId: (id?: string) => void;
   refreshKey: number;
   refresh: () => void;
-  ticket?: TicketPrefill;
+  /** Open order panel draft, if the panel is open. */
+  ticket?: TicketDraft;
+  /** Bumped each time a new order is started, so the panel resets its transient state. */
+  ticketSeq: number;
   openTicket: (p?: TicketPrefill) => void;
+  updateTicket: (patch: Partial<TicketDraft>) => void;
   closeTicket: () => void;
+  /** Easy shows less information; it never changes the game or its rules. */
+  view: ViewMode;
+  easy: boolean;
+  setView: (v: ViewMode) => void;
   termId?: string;
   openTerm: (id?: string) => void;
 }
@@ -59,7 +109,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [gameId, setGameIdState] = useState<string | undefined>(() => localStorage.getItem('tsim.game') ?? undefined);
   const [game, setGame] = useState<GameSummary | undefined>();
   const [refreshKey, setRefreshKey] = useState(0);
-  const [ticket, setTicket] = useState<TicketPrefill | undefined>();
+  const [ticket, setTicket] = useState<TicketDraft | undefined>();
+  const [ticketSeq, setTicketSeq] = useState(0);
+  const [view, setViewState] = useState<ViewMode>(() => (localStorage.getItem(VIEW_KEY) === 'full' ? 'full' : 'easy'));
+  const setView = useCallback((v: ViewMode) => {
+    localStorage.setItem(VIEW_KEY, v);
+    setViewState(v);
+  }, []);
   const [termId, setTermId] = useState<string | undefined>();
 
   useEffect(() => {
@@ -67,7 +123,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     api.get<Profile[]>('/api/profiles').then((ps) => setProfileState(ps.find((p) => p.id === pid) ?? ps[0]));
   }, []);
   useEffect(() => {
-    document.documentElement.classList.toggle('light', profile?.settings.theme === 'light');
+    document.documentElement.classList.toggle('dark', profile?.settings.theme === 'dark');
   }, [profile?.settings.theme]);
   useEffect(() => {
     if (!gameId) {
@@ -117,12 +173,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshKey,
       refresh: () => setRefreshKey((k) => k + 1),
       ticket,
-      openTicket: (p) => setTicket(p ?? {}),
+      ticketSeq,
+      openTicket: (p) => {
+        setTicket(draftFrom(p ?? {}));
+        setTicketSeq((n) => n + 1);
+      },
+      updateTicket: (patch) => setTicket((t) => (t ? { ...t, ...patch } : t)),
       closeTicket: () => setTicket(undefined),
+      view,
+      easy: view === 'easy',
+      setView,
       termId,
       openTerm: setTermId,
     }),
-    [profile, setProfile, updateSettings, game, gameId, setGameId, refreshKey, ticket, termId],
+    [profile, setProfile, updateSettings, game, gameId, setGameId, refreshKey, ticket, ticketSeq, termId, view, setView],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

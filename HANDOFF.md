@@ -1,17 +1,12 @@
-# Handoff: easy access to TradingSim
+# Handoff
 
-Everything for easy access is implemented and tested (browser-only build and
-its GitHub Pages workflow, double-click start files, `npm start` opening the
-browser, docs). One step remains:
+One open item:
 
-1. **Enable GitHub Pages** — needs the owner's OK because it publishes a
-   public website: Settings → Pages → Source "GitHub Actions", or
-   `gh api -X POST repos/DUK2K/TradingSim/pages -f build_type=workflow`.
-   Then re-run the latest "Deploy browser version to GitHub Pages" workflow
-   run (its build job already succeeds; only the deploy step fails until
-   Pages is enabled) and check that <https://duk2k.github.io/TradingSim/>
-   loads and a game can be started.
-2. Delete this file.
+1. **GitHub Pages source.** Pages is enabled and the browser version has
+   deployed to <https://duk2k.github.io/TradingSim/>. GitHub also ran its
+   "deploy from a branch" job once, so confirm in Settings → Pages that
+   Build and deployment → Source is **GitHub Actions** (otherwise a push can
+   republish the README instead of the app). Delete this file afterwards.
 
 Commit rules from the owner: author `Nattapat Wantanasak
 <92514352+DUK2K@users.noreply.github.com>` set per command with

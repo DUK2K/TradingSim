@@ -36,6 +36,68 @@ export function Card({ title, actions, children, className = '', flush }: { titl
   );
 }
 
+/** Page title with an optional line of context and actions on the right. */
+export function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        {sub && <div className="sub">{sub}</div>}
+      </div>
+      {actions && <div className="row">{actions}</div>}
+    </div>
+  );
+}
+
+/** An unboxed section: heading, optional aside/actions, content. */
+export function Section({ title, aside, actions, children, className = '', id }: { title?: ReactNode; aside?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; id?: string }) {
+  return (
+    <section className={`section ${className}`} id={id} aria-label={typeof title === 'string' ? title : undefined}>
+      {(title || actions || aside) && (
+        <div className="section-head">
+          {title && <h2>{title}</h2>}
+          {(aside || actions) && (
+            <div className="row">
+              {aside && <span className="aside">{aside}</span>}
+              {actions}
+            </div>
+          )}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+/** A strip of key figures separated by hairlines. */
+export function Figures({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <div className="figures" role="group" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+export function Figure({ label, value, sub, hero, className }: { label: ReactNode; value: ReactNode; sub?: ReactNode; hero?: boolean; className?: string }) {
+  return (
+    <div className={`figure ${hero ? 'hero' : ''}`}>
+      <span className="label">{label}</span>
+      <span className={`value ${className ?? ''}`}>{value}</span>
+      {sub !== undefined && sub !== null && <span className="sub">{sub}</span>}
+    </div>
+  );
+}
+
+/** Secondary information behind a clearly labelled disclosure ("Show details"). */
+export function More({ label = 'Show details', children, open }: { label?: ReactNode; children: ReactNode; open?: boolean }) {
+  return (
+    <details className="more" open={open}>
+      <summary>{label}</summary>
+      <div className="more-body">{children}</div>
+    </details>
+  );
+}
+
 export function Stat({ label, value, sub, className }: { label: ReactNode; value: ReactNode; sub?: ReactNode; className?: string }) {
   return (
     <div className="stat">

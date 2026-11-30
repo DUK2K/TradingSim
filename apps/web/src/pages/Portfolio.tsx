@@ -3,13 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, enc } from '../api';
 import { BarsH } from '../components/charts';
 import { Term } from '../components/Term';
-import { Badge, Card, DataTable, ErrorBox, Loading, Modal, Stat, Tabs, useAsync } from '../components/ui';
+import { Badge, Card, DataTable, ErrorBox, Figure, Figures, Loading, Modal, PageHead, Stat, Tabs, useAsync } from '../components/ui';
 import { useApp } from '../context';
-import { cls, fmtDate, money, pct, price, qty } from '../format';
+import { cls, fmtDate, money, pct, price, qty, signedMoney } from '../format';
 import { ExportLink } from '../components/ExportLink';
 
 export default function Portfolio() {
-  const { game, refreshKey, refresh, openTicket, canTrade } = useApp();
+  const { game, refreshKey, refresh, openTicket, canTrade, easy } = useApp();
   const [amending, setAmending] = useState<any>();
   const [exercising, setExercising] = useState<any>();
   const [okMsg, alertOk] = useState<string>();
@@ -35,19 +35,24 @@ export default function Portfolio() {
     }
   };
   const open = (st.data.openOrders as any[]).length;
+  const costs = Number(a.commissions) + Number(a.fees) + Number(a.borrowFees) + Number(a.marginInterest);
+  const margin = a.accountType === 'margin';
+  const tabs: Array<[typeof tab, string]> = easy
+    ? [['positions', 'Holdings'], ['orders', `Orders${open ? ` (${open} waiting)` : ''}`], ['transactions', 'Transactions']]
+    : [['positions', 'Positions'], ['orders', `Orders${open ? ` (${open})` : ''}`], ['transactions', 'Transactions'], ['allocation', 'Allocation & exposure'], ['ledger', 'Ledger']];
   return (
     <div className="col">
-      <h1>Portfolio</h1>
-      <div className="grid g6">
-        <Card><Stat label={<Term id="equity">Net liquidation value</Term>} value={money(a.equity)} /></Card>
-        <Card><Stat label="Cash" value={money(a.cash)} sub={Number(a.marginLoan) > 0 ? `Margin loan ${money(a.marginLoan)}` : `Settled ${money(a.settledCash)}`} /></Card>
-        <Card><Stat label={<Term id="buying-power">Buying power</Term>} value={money(a.buyingPower)} /></Card>
-        <Card><Stat label={<Term id="margin">Margin utilisation</Term>} value={a.marginUtilization !== null ? pct(a.marginUtilization, 1, false) : '—'} sub={`Maintenance ${money(a.maintenanceRequirement)}`} /></Card>
-        <Card><Stat label={<Term id="realized-pnl">Realised P&L</Term>} value={<span className={cls(a.realizedPnl)}>{money(a.realizedPnl)}</span>} sub={`Dividends ${money(a.dividends)} · interest ${money(a.interest)}`} /></Card>
-        <Card><Stat label="Costs" value={money(Number(a.commissions) + Number(a.fees) + Number(a.borrowFees) + Number(a.marginInterest))} sub={`Commissions ${money(a.commissions)} · fees ${money(a.fees)}`} /></Card>
-      </div>
+      <PageHead title={easy ? 'My portfolio' : 'Portfolio'} />
+      <Figures label="Account">
+        <Figure label={<Term id="equity">{easy ? 'Portfolio value' : 'Net liquidation value'}</Term>} value={money(a.equity)} sub={<span className={cls(a.totalReturn)}>{pct(a.totalReturn)} since start</span>} />
+        <Figure label="Cash" value={money(a.cash)} sub={Number(a.marginLoan) > 0 ? `Borrowed ${money(a.marginLoan)}` : `Settled ${money(a.settledCash)}`} />
+        <Figure label={<Term id="buying-power">{easy ? 'Available to spend' : 'Buying power'}</Term>} value={money(a.buyingPower)} sub={Number(a.reserved) > 0 ? `${money(a.reserved)} held for waiting orders` : undefined} />
+        {(!easy || margin) && <Figure label={<Term id="margin">Margin used</Term>} value={a.marginUtilization !== null ? pct(a.marginUtilization, 1, false) : '—'} sub={margin ? `Must keep ${money(a.maintenanceRequirement)}` : 'Cash account'} />}
+        <Figure label={<Term id="realized-pnl">{easy ? 'Gains or losses from sales' : 'Realised P&L'}</Term>} value={<span className={cls(a.realizedPnl)}>{signedMoney(a.realizedPnl)}</span>} sub={`Dividends ${money(a.dividends)} · interest ${money(a.interest)}`} />
+        <Figure label="Costs paid" value={money(costs)} sub={`Commissions ${money(a.commissions)} · fees ${money(a.fees)}`} />
+      </Figures>
       {a.goodFaithViolations > 0 && <div className="banner warn"><Term id="settlement">Good-faith violations</Term>: {a.goodFaithViolations}. Real brokers restrict cash accounts after repeated violations.</div>}
-      <Tabs value={tab} onChange={(t) => setSp({ tab: t })} options={[['positions', 'Positions'], ['orders', `Orders${open ? ` (${open})` : ''}`], ['transactions', 'Transactions'], ['allocation', 'Allocation & exposure'], ['ledger', 'Ledger']]} />
+      <Tabs value={tab} onChange={(t) => setSp({ tab: t })} options={tabs} />
       {err && <ErrorBox error={err} />}
       {okMsg && <div className="banner">{okMsg}</div>}
       {exercising && (
@@ -114,6 +119,9 @@ export default function Portfolio() {
             ]} />
           )}
         </Card>
+      )}
+      {easy && tab !== 'allocation' && tab !== 'ledger' && (
+        <p className="note">More: <button className="link" onClick={() => setSp({ tab: 'allocation' })}>allocation and exposure</button> · <button className="link" onClick={() => setSp({ tab: 'ledger' })}>double-entry ledger</button></p>
       )}
       {tab === 'allocation' && (analytics.loading || !analytics.data ? <Loading /> : (
         <div className="grid g3">

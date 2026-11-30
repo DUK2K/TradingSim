@@ -5,6 +5,7 @@ import { Card, DataTable, ErrorBox, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { fmtDate } from '../format';
 import { ExportLink } from '../components/ExportLink';
+import { ModeSwitch } from '../components/ModeSwitch';
 
 export default function Settings() {
   const { profile, updateSettings, game, setGameId } = useApp();
@@ -31,7 +32,12 @@ export default function Settings() {
       <h1>Settings and saves</h1>
       <div className="grid g2">
         <Card title="Display">
-          <label className="check"><input type="checkbox" checked={profile?.settings.theme === 'light'} onChange={(e) => updateSettings({ theme: e.target.checked ? 'light' : 'dark' })} /> Light mode</label>
+          <div className="col tight" style={{ marginBottom: 14 }}>
+            <span className="muted">Amount of detail</span>
+            <ModeSwitch />
+            <span className="note">Easy shows the essentials in plain language; Full shows every statistic and tool. This never changes the game, its rules or your holdings.</span>
+          </div>
+          <label className="check"><input type="checkbox" checked={profile?.settings.theme === 'dark'} onChange={(e) => updateSettings({ theme: e.target.checked ? 'dark' : 'light' })} /> Dark theme</label>
           <br />
           <label className="check"><input type="checkbox" checked={profile?.settings.hints ?? true} onChange={(e) => updateSettings({ hints: e.target.checked })} /> Educational hints on financial terms</label>
           <p className="small muted" style={{ marginTop: 8 }}>Hints explain concepts, why they matter and their limitations. They never suggest trades.</p>

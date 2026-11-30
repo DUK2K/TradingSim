@@ -123,7 +123,7 @@ export class GameManager {
 
   createProfile(name: string) {
     const id = randomUUID();
-    this.store.db.run('INSERT INTO profiles (id, name, created_at, settings) VALUES (?,?,?,?)', id, name, now(), JSON.stringify({ theme: 'dark', hints: true, watchlists: { Default: [] } }));
+    this.store.db.run('INSERT INTO profiles (id, name, created_at, settings) VALUES (?,?,?,?)', id, name, now(), JSON.stringify({ theme: 'light', hints: true, watchlists: { Default: [] } }));
     return this.listProfiles().find((p) => p.id === id)!;
   }
 

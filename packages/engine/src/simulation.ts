@@ -208,6 +208,8 @@ export interface OrderPreview {
   action: OrderAction;
   type: OrderType;
   quantity: string;
+  /** Units of the underlying per contract (1 for shares). */
+  multiplier: number;
   referencePrice: string;
   estimatedPrice: string;
   estimatedNotional: string;
@@ -1119,6 +1121,7 @@ export class Simulation {
       action: spec.action,
       type: spec.type,
       quantity: v.est.qty.toString(),
+      multiplier: inst.multiplier ?? 1,
       referencePrice: v.ref.toFixed(4),
       estimatedPrice: v.est.price.toFixed(4),
       estimatedNotional: v.est.notional.toFixed(2),

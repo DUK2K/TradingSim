@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { BarsH, LineChart } from '../components/charts';
 import { Term } from '../components/Term';
-import { Card, DataTable, ErrorBox, Loading, Stat, useAsync } from '../components/ui';
+import { Card, DataTable, ErrorBox, Figure, Figures, Loading, Stat, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { cls, money, n, pct } from '../format';
 
@@ -9,14 +9,14 @@ const COLORS = ['#f59e0b', '#a78bfa', '#22d3ee', '#f472b6', '#94a3b8', '#84cc16'
 
 export function MetricsGrid({ m }: { m: any }) {
   return (
-    <div className="grid g6">
-      <Card><Stat label="Total return" value={<span className={cls(m.totalReturn)}>{pct(m.totalReturn)}</span>} sub={`${m.sessions} sessions`} /></Card>
-      <Card><Stat label="Annualised return" value={m.annualizedReturn === null ? '—' : <span className={cls(m.annualizedReturn)}>{pct(m.annualizedReturn)}</span>} sub={m.annualizedReturn === null ? 'needs ~1 year' : ''} /></Card>
-      <Card><Stat label={<Term id="volatility">Volatility</Term>} value={pct(m.volatility, 1, false)} sub="annualised" /></Card>
-      <Card><Stat label={<Term id="drawdown">Max drawdown</Term>} value={<span className="neg">{pct(m.maxDrawdown, 1)}</span>} /></Card>
-      <Card><Stat label={<Term id="sharpe">Sharpe</Term>} value={n(m.sharpe, 2)} sub={<>Sortino {n(m.sortino, 2)} · <Term id="calmar">Calmar</Term> {n(m.calmar, 2)}</>} /></Card>
-      <Card><Stat label={<><Term id="beta">Beta</Term> / <Term id="alpha">alpha</Term></>} value={`${n(m.beta, 2)} / ${m.alpha === null ? '—' : pct(m.alpha, 1)}`} sub="vs S&P 500 proxy" /></Card>
-    </div>
+    <Figures label="Return and risk statistics">
+      <Figure label="Total return" value={<span className={cls(m.totalReturn)}>{pct(m.totalReturn)}</span>} sub={`${m.sessions} trading days`} />
+      <Figure label="Annualised return" value={m.annualizedReturn === null ? '—' : <span className={cls(m.annualizedReturn)}>{pct(m.annualizedReturn)}</span>} sub={m.annualizedReturn === null ? 'Not shown: needs about a year' : 'per year'} />
+      <Figure label={<Term id="volatility">Volatility</Term>} value={pct(m.volatility, 1, false)} sub={m.volatility === null ? 'Not available for this sample' : 'annualised'} />
+      <Figure label={<Term id="drawdown">Largest fall from a peak</Term>} value={<span className={cls(m.maxDrawdown)}>{pct(m.maxDrawdown, 1)}</span>} sub="max drawdown" />
+      <Figure label={<Term id="sharpe">Sharpe ratio</Term>} value={n(m.sharpe, 2)} sub={m.sharpe === null ? 'Not available for this sample' : <>Sortino {n(m.sortino, 2)} · <Term id="calmar">Calmar</Term> {n(m.calmar, 2)}</>} />
+      <Figure label={<><Term id="beta">Beta</Term> / <Term id="alpha">alpha</Term></>} value={`${n(m.beta, 2)} / ${m.alpha === null ? '—' : pct(m.alpha, 1)}`} sub={m.beta === null ? 'Not available for this sample' : 'vs S&P 500 proxy'} />
+    </Figures>
   );
 }
 

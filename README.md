@@ -102,6 +102,19 @@ npm run build:standalone && npm run test:e2e:standalone   # browser-only build
 
 ## What is implemented
 
+- **Easy and Full views.** A switch at the top of every screen (and on
+  phones) chooses how much is shown. Easy, the default for new players, keeps
+  the essentials in plain language (this week, portfolio value, gain or loss,
+  money available, holdings, waiting orders, news and the next step) and puts
+  statistics and advanced tools behind clearly labelled "Show details" and
+  "More tools" entries. Full shows everything. The switch never changes the
+  game, its rules or your holdings, and it is remembered on this device.
+- **Order panel with a live estimate.** As you type a number of shares or use
+  the −1,000 / −100 / +100 / +1,000 buttons, the panel shows the reference
+  price and its date, trade value, commission and fees, the estimated total
+  (or proceeds for a sale) and the money left to spend, all from the
+  simulation's own order preview. Nothing is ordered until you press Place
+  order; orders execute on the next trading day.
 - Weekly rounds over daily data with the NYSE calendar, a strict
   point-in-time view (no look-ahead in prices, news, releases, filings or
   metadata) and deterministic, replayable simulations.

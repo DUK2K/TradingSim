@@ -44,6 +44,14 @@ export function money(x: unknown, dp = 2): string {
   return (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 
+/** Money with an explicit sign for gains (+$12.00) as well as losses (−$12.00). */
+export function signedMoney(x: unknown, dp = 2): string {
+  const v = num(x);
+  if (x === null || x === undefined || !Number.isFinite(v)) return '—';
+  const s = money(v, dp);
+  return v > 0 && Number(Math.abs(v).toFixed(dp)) > 0 ? `+${s}` : s;
+}
+
 export function compactMoney(x: unknown): string {
   const v = num(x);
   if (x === null || x === undefined || !Number.isFinite(v)) return '—';

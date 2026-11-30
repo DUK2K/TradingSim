@@ -252,3 +252,37 @@ describe('report and order descriptions', () => {
     expect(describeOrder(o)).toBe('buy 5 limit 1.00 GTC');
   });
 });
+
+describe('order estimates (what the order panel shows)', () => {
+  const flat = () => makeMarket({ bars: { 'T:AAA': flatBars(START, END, 25), 'T:BBB': flatBars(START, END, 50) } });
+  it('prices a $25 instrument with no costs exactly: 40 shares $1,000, 140 shares $3,500', () => {
+    const sim = Simulation.create(flat(), cfg());
+    const p40 = sim.previewOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'market', quantity: '40', tif: 'day' });
+    expect([p40.referencePrice, p40.estimatedPrice, p40.estimatedNotional, p40.estimatedCommission, p40.estimatedFees, p40.estimatedTotal]).toEqual(['25.0000', '25.0000', '1000.00', '0.00', '0.00', '1000.00']);
+    const p140 = sim.previewOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'market', quantity: '140', tif: 'day' });
+    expect(p140.estimatedTotal).toBe('3500.00');
+    // Funds after the order: cost plus the 2 % reserve held for market orders until they execute.
+    expect(p40.buyingPowerAfter).toBe('8980.00');
+    expect(p40.multiplier).toBe(1);
+  });
+
+  it('adds a commission to a buy and subtracts it from sale proceeds', () => {
+    const sim = Simulation.create(flat(), cfg({ commission: 'classic' }));
+    expect(sim.previewOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'market', quantity: '40', tif: 'day' }).estimatedTotal).toBe('1009.99');
+    sim.placeOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'market', quantity: '40', tif: 'day' });
+    sim.advanceWeek();
+    const sell = sim.previewOrder({ instrumentId: 'T:AAA', action: 'sell', type: 'market', quantity: '40', tif: 'day' });
+    expect([sell.estimatedNotional, sell.estimatedCommission, sell.estimatedTotal]).toEqual(['1000.00', '9.99', '990.01']);
+    // The estimate matches what execution then books.
+    sim.placeOrder({ instrumentId: 'T:AAA', action: 'sell', type: 'market', quantity: '40', tif: 'day' });
+    sim.advanceWeek();
+    expect(balance(sim.state.ledger, ACCT.cash).toString()).toBe(String(10000 - 1009.99 + 990.01));
+  });
+
+  it('refuses to sell more than is held instead of opening a short position', () => {
+    const sim = Simulation.create(flat(), cfg({ accountType: 'margin', allowShort: true }));
+    sim.placeOrder({ instrumentId: 'T:AAA', action: 'buy', type: 'market', quantity: '40', tif: 'day' });
+    sim.advanceWeek();
+    expect(() => sim.previewOrder({ instrumentId: 'T:AAA', action: 'sell', type: 'market', quantity: '140', tif: 'day' })).toThrow(/hold 40/);
+  });
+});

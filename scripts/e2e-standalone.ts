@@ -60,52 +60,51 @@ async function main() {
     console.log(`ok (${((Date.now() - t) / 1000).toFixed(1)} s)`);
   };
   try {
+    const go = (route: string) => page.evaluate((r: string) => { (globalThis as unknown as { location: { hash: string } }).location.hash = r; }, route);
     await step('first visit: profile and the generated training market', async () => {
       await page.goto(url);
       await page.getByText('Everything runs in this browser').waitFor();
       await page.getByPlaceholder('Your name or nickname').fill('Browser Player');
       await page.getByRole('button', { name: 'Create profile' }).click();
-      await page.getByRole('button', { name: 'New game' }).click();
-      await page.getByText('This online version includes the synthetic training market only').waitFor({ timeout: 60000 });
-      await page.getByRole('button', { name: /Historical replay/ }).click();
-      await page.getByRole('button', { name: /^standard/i }).click();
+      await page.getByRole('button', { name: /Replay market history/ }).click({ timeout: 60000 });
+      await page.getByText(/Real market history isn’t included/).waitFor({ timeout: 60000 });
+      await page.getByLabel('Rules', { exact: true }).selectOption('standard');
       await page.getByRole('button', { name: 'Start game' }).click();
-      await page.getByText('Account equity').waitFor({ timeout: 60000 });
+      await page.getByRole('heading', { name: 'Next step' }).waitFor({ timeout: 60000 });
       await shot('sa-01-dashboard');
     });
-    await step('buy through the order ticket and advance a week', async () => {
-      await page.getByRole('link', { name: 'Markets' }).click();
-      await page.getByRole('cell', { name: 'SMKT' }).first().click();
-      await page.getByText('Price and risk').waitFor();
+    await step('buy through the order panel and advance a week', async () => {
+      await go('/markets');
+      await page.getByRole('cell', { name: /SMKT/ }).first().click();
+      await page.getByText('Key facts').waitFor();
       await page.getByRole('button', { name: 'Buy', exact: true }).click();
-      await page.getByLabel('Quantity').fill('25');
-      await page.getByRole('button', { name: 'Preview' }).click();
-      await page.getByText('Estimated fill price').waitFor();
-      await page.getByRole('button', { name: /Place buy order/ }).click();
-      await page.getByText(/Order O\d+ placed/).waitFor();
+      await page.locator('#ticket-qty').fill('25');
+      await page.locator('#est-msg').getByText('Estimated total cost').waitFor();
+      await page.getByRole('button', { name: /^Place order/ }).click();
+      await page.getByText(/is waiting to execute/).waitFor();
       await page.getByRole('button', { name: 'Done' }).click();
-      await page.getByRole('button', { name: /Advance one week/ }).click();
+      await page.getByRole('button', { name: 'Go to next week' }).first().click();
       await page.getByRole('heading', { name: /Week 1 review/ }).waitFor({ timeout: 60000 });
       await page.getByRole('cell', { name: 'SMKT' }).first().waitFor();
       await shot('sa-02-review');
     });
     await step('games survive a reload (saved in the browser)', async () => {
       await page.reload();
-      await page.getByRole('link', { name: 'Portfolio', exact: true }).click();
-      await page.getByText('Net liquidation value').waitFor({ timeout: 60000 });
+      await go('/portfolio');
+      await page.getByRole('heading', { name: 'My portfolio' }).waitFor({ timeout: 60000 });
       await page.getByRole('cell', { name: /SMKT/ }).first().waitFor();
-      const week = await page.locator('header').innerText();
-      if (!/1\s*\/\s*52/.test(week)) throw new Error(`Expected week 1 / 52 after reload, top bar shows: ${week}`);
+      const top = await page.locator('header.topbar').innerText();
+      if (!/Week 1 of 52/.test(top)) throw new Error(`Expected week 1 of 52 after reload, top bar shows: ${top}`);
     });
     await step('advance ten more weeks', async () => {
       for (let i = 2; i <= 11; i++) {
-        await page.getByRole('button', { name: /Advance one week/ }).click();
+        await page.getByRole('button', { name: 'Go to next week' }).first().click();
         await page.getByRole('heading', { name: new RegExp(`Week ${i} review`) }).waitFor({ timeout: 60000 });
       }
     });
     let logFile = '';
     await step('export the session log as a download', async () => {
-      await page.getByRole('link', { name: 'Settings & saves' }).click();
+      await go('/settings');
       await page.getByText('Where your games are saved').waitFor();
       const [download] = await Promise.all([page.waitForEvent('download'), page.getByText('Complete session log (JSON, versioned)').click()]);
       logFile = join(tmp, download.suggestedFilename());
@@ -114,25 +113,26 @@ async function main() {
       if (log.format !== 'tradingsim.session-log' || !log.commands?.length) throw new Error('Downloaded file is not a session log');
     });
     await step('import the log back with replay verification', async () => {
-      await page.getByRole('link', { name: 'Compare players' }).click();
+      await go('/compare');
       await page.locator('input[type=file]').setInputFiles(logFile);
       await page.getByRole('button', { name: 'Import as game' }).click();
       await page.getByText(/Imported and verified/).waitFor({ timeout: 60000 });
     });
     await step('every page renders', async () => {
-      for (const [link, text] of [
-        ['Dashboard', 'Positions'],
-        ['News', 'How to read this feed'],
-        ['Economy', 'Yield curve'],
-        ['Performance', 'Return vs. benchmarks'],
-        ['Report', 'Educational score'],
-        ['Weekly review', 'Executed orders'],
-        ['Journal', 'Journal'],
-        ['Learn', 'Glossary'],
+      for (const [route, text] of [
+        ['/dashboard', 'Your holdings'],
+        ['/news', 'How to read this feed'],
+        ['/macro', 'Yield curve'],
+        ['/analytics', 'Return vs. benchmarks'],
+        ['/report', 'Summary'],
+        ['/review', 'Your trades this week'],
+        ['/journal', 'Journal'],
+        ['/learn', 'Glossary'],
       ] as const) {
-        await page.getByRole('link', { name: link, exact: true }).click();
+        await go(route);
         await page.getByText(text).first().waitFor({ timeout: 30000 });
       }
+      await go('/analytics');
       await shot('sa-03-performance');
     });
     await step('another browser profile starts empty (games stay private to each browser)', async () => {

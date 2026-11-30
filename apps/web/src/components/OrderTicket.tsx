@@ -1,234 +1,498 @@
-import { useEffect, useMemo, useState } from 'react';
-import { api, enc } from '../api';
-import { useApp } from '../context';
-import { money, price } from '../format';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ApiError, api, enc } from '../api';
+import { useApp, type TicketDraft } from '../context';
+import { fmtDate, money, price, qty as fmtQty } from '../format';
 import { Term } from './Term';
-import { Badge, Modal } from './ui';
+import { Badge } from './ui';
 
-type Action = 'buy' | 'sell' | 'short' | 'cover';
-type OType = 'market' | 'limit' | 'stop' | 'stop_limit' | 'trailing_stop';
+type Action = TicketDraft['action'];
+type OType = TicketDraft['type'];
 
+/** Share shortcuts; contracts (options, futures) use small contract steps instead. */
+const SHARE_STEPS = [-1000, -100, 100, 1000];
+const CONTRACT_STEPS = [-10, -1, 1, 10];
+
+const fmtStep = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n).toLocaleString('en-US')}`;
+
+type Estimate =
+  | { state: 'idle' }
+  | { state: 'invalid'; message: string }
+  | { state: 'loading'; key: string; previous?: any }
+  | { state: 'ok'; key: string; preview: any }
+  | { state: 'error'; key: string; message: string };
+
+/**
+ * Order panel. Docked beside the page (not modal), so the market and the
+ * Easy/Full switch stay usable. The estimate is the simulation's own order
+ * preview, recalculated as the order is edited; nothing is placed until the
+ * explicit "Place order" button is pressed.
+ */
 export function OrderTicket() {
-  const { game, ticket, closeTicket, refresh } = useApp();
+  const { game, ticket: d, updateTicket: set, closeTicket, refresh, refreshKey, easy } = useApp();
   const [instruments, setInstruments] = useState<any[]>([]);
-  const [positions, setPositions] = useState<any[]>([]);
-  const [instrumentId, setInstrumentId] = useState(ticket?.instrumentId ?? '');
+  const [st, setSt] = useState<any>();
   const [search, setSearch] = useState('');
-  const [action, setAction] = useState<Action>(ticket?.action ?? 'buy');
-  const [type, setType] = useState<OType>((ticket?.type as OType) ?? 'market');
-  const [sizeMode, setSizeMode] = useState<'qty' | 'dollars'>('qty');
-  const [quantity, setQuantity] = useState(ticket?.quantity ?? '');
-  const [notional, setNotional] = useState('');
-  const [limitPrice, setLimit] = useState('');
-  const [stopPrice, setStop] = useState('');
-  const [trailKind, setTrailKind] = useState<'amount' | 'percent'>('percent');
-  const [trailValue, setTrailValue] = useState('5');
-  const [tif, setTif] = useState<'day' | 'gtc' | 'gtd'>('gtc');
-  const [gtdDate, setGtdDate] = useState('');
-  const [takeProfit, setTP] = useState('');
-  const [stopLoss, setSL] = useState('');
-  const [note, setNote] = useState('');
-  const [preview, setPreview] = useState<any>();
-  const [error, setError] = useState<string>();
+  const [est, setEst] = useState<Estimate>({ state: 'idle' });
   const [busy, setBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string>();
   const [done, setDone] = useState<any>();
+  const qtyRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!game) return;
     api.get(`/api/games/${game.id}/instruments`).then(setInstruments).catch(() => undefined);
-    api.get(`/api/games/${game.id}/state`).then((s) => setPositions(s.positions)).catch(() => undefined);
-  }, [game]);
-  useEffect(() => setPreview(undefined), [instrumentId, action, type, quantity, notional, limitPrice, stopPrice, trailKind, trailValue, tif, gtdDate, takeProfit, stopLoss]);
+    api.get(`/api/games/${game.id}/state`).then(setSt).catch(() => undefined);
+  }, [game?.id, refreshKey]);
+  useEffect(() => {
+    (d?.instrumentId ? qtyRef : searchRef).current?.focus();
+    // Focus once when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const isDerived = instrumentId.startsWith('OPT|') || instrumentId.startsWith('FUT|');
+  const instrumentId = d?.instrumentId ?? '';
+  const isOption = instrumentId.startsWith('OPT|');
+  const isContract = isOption || instrumentId.startsWith('FUT|');
   const inst = instruments.find((i) => i.id === instrumentId);
-  const pos = positions.find((p) => p.id === instrumentId);
-  const config = game?.config;
+  const pos = st?.positions?.find((p: any) => p.id === instrumentId);
+  const held = pos ? Math.abs(Number(pos.quantity)) : 0;
+  const config = game?.config ?? {};
   const isFund = inst?.kind === 'mutual_fund' || inst?.kind === 'money_market';
-  const canDollar = (config?.allowFractional || isFund) && action === 'buy' && type === 'market' && !isDerived;
+  const unit = isContract ? 'contracts' : 'shares';
+  const unit1 = isContract ? 'contract' : 'share';
+  const wholeOnly = !config.allowFractional || isContract;
+  const canDollar = !easy && (config.allowFractional || isFund) && d?.action === 'buy' && d?.type === 'market' && !isContract;
+  const dollars = canDollar && d?.sizeMode === 'dollars';
+
+  // Actions that make sense for this position; existing short positions stay manageable in Easy view.
+  const actions: Action[] = useMemo(() => {
+    if (pos) return pos.side === 'long' ? ['buy', 'sell'] : ['cover', 'short'];
+    const canShort = (config.accountType === 'margin' && config.allowShort && !isContract) || (isOption && config.optionsLevel > 0) || (instrumentId.startsWith('FUT|') && config.allowFutures);
+    return canShort && !easy ? ['buy', 'short'] : ['buy'];
+  }, [pos?.side, config, isContract, isOption, instrumentId, easy]);
+  useEffect(() => {
+    // Only once holdings are known, so a prefilled Sell is not mistaken for an impossible action.
+    if (d && st && !actions.includes(d.action)) set({ action: actions[0] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actions.join(), d?.action, !!st]);
+
   const matches = useMemo(() => {
     const s = search.trim().toLowerCase();
     if (!s) return [];
     return instruments.filter((i) => i.tradable && (i.symbol.toLowerCase().includes(s) || i.name.toLowerCase().includes(s))).slice(0, 8);
   }, [search, instruments]);
-  const actions: Action[] = pos ? (pos.side === 'long' ? ['buy', 'sell'] : ['short', 'cover']) : config?.accountType === 'margin' && (config?.allowShort || isDerived) ? ['buy', 'short'] : isDerived && config?.optionsLevel > 0 ? ['buy', 'short'] : ['buy'];
-  useEffect(() => {
-    if (!actions.includes(action)) setAction(actions[0]);
-  }, [instrumentId, pos?.side]);
 
-  if (!game || !ticket) return null;
+  /** Checks that need no server: catches empty, non-numeric, zero, fractional and over-selling input. */
+  const localCheck = (): string | undefined => {
+    if (!d) return 'No order';
+    if (!instrumentId) return 'Choose what to buy or sell.';
+    if (dollars) {
+      const t = d.notional.trim().replace(/,/g, '');
+      if (!t) return 'Enter a dollar amount.';
+      if (!/^\d+(\.\d+)?$/.test(t)) return 'Enter an amount in dollars, like 500.';
+      if (Number(t) <= 0) return 'Enter an amount greater than $0.';
+      return undefined;
+    }
+    const t = d.quantity.trim().replace(/,/g, '');
+    if (!t) return `Enter the number of ${unit}.`;
+    if (!/^\d+(\.\d+)?$/.test(t)) return `Enter a number of ${unit}, like 100.`;
+    const q = Number(t);
+    if (q <= 0) return `Enter more than 0 ${unit}.`;
+    if (wholeOnly && !Number.isInteger(q)) return isContract ? 'Contracts must be whole numbers.' : 'This game uses whole shares only (fractional shares are switched off).';
+    if ((t.split('.')[1] ?? '').length > 6) return 'Use at most 6 decimal places.';
+    if ((d.action === 'sell' || d.action === 'cover') && q > held) {
+      return held === 0
+        ? `You have no ${d.action === 'sell' ? 'holding' : 'short position'} to ${d.action === 'sell' ? 'sell' : 'cover'}.`
+        : `You ${d.action === 'sell' ? 'hold' : 'are short'} ${fmtQty(held)} ${held === 1 ? unit1 : unit}, so you can ${d.action === 'sell' ? 'sell' : 'cover'} at most ${fmtQty(held)}. Selling more would open a short position, which this panel never does.`;
+    }
+    return undefined;
+  };
+
   const spec = () => ({
     instrumentId,
-    action,
-    type,
-    quantity: sizeMode === 'dollars' && canDollar ? undefined : quantity || undefined,
-    notional: sizeMode === 'dollars' && canDollar ? notional || undefined : undefined,
-    limitPrice: type === 'limit' || type === 'stop_limit' ? limitPrice : undefined,
-    stopPrice: type === 'stop' || type === 'stop_limit' ? stopPrice : undefined,
-    trail: type === 'trailing_stop' ? { kind: trailKind, value: trailValue } : undefined,
-    tif,
-    gtdDate: tif === 'gtd' ? gtdDate : undefined,
-    takeProfit: takeProfit || undefined,
-    stopLoss: stopLoss || undefined,
-    note: note || undefined,
+    action: d!.action,
+    type: d!.type,
+    quantity: dollars ? undefined : d!.quantity.trim().replace(/,/g, '') || undefined,
+    notional: dollars ? d!.notional.trim().replace(/,/g, '') || undefined : undefined,
+    limitPrice: d!.type === 'limit' || d!.type === 'stop_limit' ? d!.limitPrice : undefined,
+    stopPrice: d!.type === 'stop' || d!.type === 'stop_limit' ? d!.stopPrice : undefined,
+    trail: d!.type === 'trailing_stop' ? { kind: d!.trailKind, value: d!.trailValue } : undefined,
+    tif: d!.tif,
+    gtdDate: d!.tif === 'gtd' ? d!.gtdDate : undefined,
+    takeProfit: d!.takeProfit || undefined,
+    stopLoss: d!.stopLoss || undefined,
+    note: d!.note || undefined,
   });
-  const doPreview = async () => {
-    setError(undefined);
-    setBusy(true);
-    try {
-      setPreview(await api.post(`/api/games/${game.id}/orders/preview`, spec()));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
+  const key = d ? JSON.stringify({ ...spec(), note: undefined, held, refreshKey }) : '';
+
+  // Live estimate: the engine's own preview, re-run (debounced) whenever the order changes.
+  const seq = useRef(0);
+  useEffect(() => {
+    if (!d || !game || done || !st) return;
+    const bad = localCheck();
+    if (bad) {
+      seq.current++;
+      setEst({ state: 'invalid', message: bad });
+      return;
     }
+    const my = ++seq.current;
+    setEst((e) => ({ state: 'loading', key, previous: e.state === 'ok' ? e.preview : e.state === 'loading' ? e.previous : undefined }));
+    const t = setTimeout(async () => {
+      try {
+        const p = await api.post(`/api/games/${game.id}/orders/preview`, spec());
+        if (my === seq.current) setEst({ state: 'ok', key, preview: p });
+      } catch (e) {
+        if (my === seq.current) setEst({ state: 'error', key, message: explain(e as Error) });
+      }
+    }, 120);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, game?.id, done, !!st]);
+
+  const explain = (e: Error) => {
+    if (e instanceof ApiError) {
+      const det = e.details as { required?: string; available?: string } | undefined;
+      if (e.code === 'insufficient_buying_power' && det?.required)
+        return `Not enough funds. This order would set aside about ${money(det.required)} (cost plus a small reserve for price changes), but ${money(det.available)} is available. Lower the quantity to continue.`;
+      if (e.code === 'data_unavailable') return `There is no price for this instrument at this date yet, so the order can't be estimated.`;
+      return e.message.replace(/\bunits\b/g, unit);
+    }
+    return e.message;
   };
-  const submit = async () => {
+
+  if (!game || !d) return null;
+
+  const step = (delta: number) => {
+    const cur = Number(d.quantity.trim().replace(/,/g, ''));
+    const base = Number.isFinite(cur) && cur > 0 ? cur : 0;
+    const next = Math.max(0, Math.round((base + delta) * 1e6) / 1e6);
+    set({ quantity: String(next) });
+  };
+  const place = async () => {
     setBusy(true);
-    setError(undefined);
+    setSubmitError(undefined);
     try {
       const r = await api.post(`/api/games/${game.id}/orders`, spec());
       setDone(r);
       refresh();
     } catch (e) {
-      setError((e as Error).message);
+      setSubmitError(explain(e as Error));
     } finally {
       setBusy(false);
     }
   };
-  const verb = { buy: isDerived ? 'Buy to open' : 'Buy', sell: isDerived ? 'Sell to close' : 'Sell', short: isDerived ? 'Sell to open (write)' : 'Sell short', cover: isDerived ? 'Buy to close' : 'Buy to cover' };
-  const orderTypes: Array<[OType, string]> = isFund ? [['market', 'Market (NAV)']] : instrumentId.startsWith('OPT|') ? [['market', 'Market'], ['limit', 'Limit']] : [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop'], ['stop_limit', 'Stop-limit'], ['trailing_stop', 'Trailing stop']];
+  const verb: Record<Action, string> = isContract
+    ? { buy: 'Buy to open', sell: 'Sell to close', short: 'Sell to open (write)', cover: 'Buy to close' }
+    : { buy: 'Buy', sell: 'Sell', short: 'Sell short', cover: 'Buy to cover' };
+  const orderTypes: Array<[OType, string]> = isFund ? [['market', 'Market (at the day’s NAV)']] : isOption ? [['market', 'Market'], ['limit', 'Limit']] : [['market', 'Market'], ['limit', 'Limit'], ['stop', 'Stop'], ['stop_limit', 'Stop-limit'], ['trailing_stop', 'Trailing stop']];
+  const buySide = d.action === 'buy' || d.action === 'cover';
+  const fresh = est.state === 'ok' && est.key === key;
+  const shown = est.state === 'ok' ? est.preview : est.state === 'loading' ? est.previous : undefined;
+  const symbol = inst?.symbol ?? shown?.symbol ?? (isContract ? instrumentId.split('|').slice(1).join(' ') : '');
+  const nextSession = st?.nextWeek?.[0] as string | undefined;
+  const optionsOpen = d.type !== 'market' || d.tif !== 'gtc' || !!d.takeProfit || !!d.stopLoss || !!d.note;
+
+  const orderOptions = (
+    <div className="col tight">
+      <div className="grid g2">
+        <label className="field">
+          <span>
+            Order type <span className="faint">(<Term id={d.type === 'market' ? 'market-order' : d.type === 'limit' ? 'limit-order' : d.type === 'stop' ? 'stop-order' : d.type === 'stop_limit' ? 'stop-limit' : 'trailing-stop'}>what is this?</Term>)</span>
+          </span>
+          <select value={d.type} onChange={(e) => set({ type: e.target.value as OType })}>
+            {orderTypes.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </label>
+        <label className="field">
+          <span><Term id="tif">Time in force</Term></span>
+          <select value={d.tif} onChange={(e) => set({ tif: e.target.value as TicketDraft['tif'] })}>
+            <option value="day">Next trading day only</option>
+            <option value="gtc">Until filled or cancelled</option>
+            <option value="gtd">Until a date</option>
+          </select>
+        </label>
+        {(d.type === 'limit' || d.type === 'stop_limit') && <label className="field">Limit price<input inputMode="decimal" value={d.limitPrice} onChange={(e) => set({ limitPrice: e.target.value })} /></label>}
+        {(d.type === 'stop' || d.type === 'stop_limit') && <label className="field">Stop price<input inputMode="decimal" value={d.stopPrice} onChange={(e) => set({ stopPrice: e.target.value })} /></label>}
+        {d.type === 'trailing_stop' && (
+          <>
+            <label className="field">Trail by<select value={d.trailKind} onChange={(e) => set({ trailKind: e.target.value as 'amount' | 'percent' })}><option value="percent">Percent</option><option value="amount">Dollars</option></select></label>
+            <label className="field">Trail value<input inputMode="decimal" value={d.trailValue} onChange={(e) => set({ trailValue: e.target.value })} /></label>
+          </>
+        )}
+        {d.tif === 'gtd' && <label className="field">Expires on<input type="date" value={d.gtdDate} onChange={(e) => set({ gtdDate: e.target.value })} /></label>}
+      </div>
+      {(d.action === 'buy' || d.action === 'short') && !isFund && !isOption && (
+        <details className="more" open={!!(d.takeProfit || d.stopLoss) || undefined}>
+          <summary><Term id="bracket">Add take-profit / stop-loss</Term></summary>
+          <div className="grid g2 more-body">
+            <label className="field">Take-profit (limit)<input inputMode="decimal" value={d.takeProfit} onChange={(e) => set({ takeProfit: e.target.value })} /></label>
+            <label className="field">Stop-loss (stop)<input inputMode="decimal" value={d.stopLoss} onChange={(e) => set({ stopLoss: e.target.value })} /></label>
+          </div>
+        </details>
+      )}
+      <label className="field">Note for your journal (optional)<input value={d.note} onChange={(e) => set({ note: e.target.value })} placeholder="Why this order?" /></label>
+    </div>
+  );
 
   return (
-    <Modal title="Order ticket" onClose={closeTicket}>
-      {done ? (
-        <div className="col">
-          <div className="banner">
-            <b>Order {done.order.id} placed.</b> {done.order.description}. It becomes active at the next session ({done.order.activeFrom}).
-          </div>
-          {done.warnings?.length > 0 && <ul className="small muted">{done.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
-          <div className="row">
-            <button className="primary" onClick={closeTicket}>Done</button>
-            <button onClick={() => { setDone(undefined); setQuantity(''); setPreview(undefined); }}>Another order</button>
-          </div>
-        </div>
-      ) : (
-        <div className="col">
-          {!isDerived && (
-            <label className="field">
-              Instrument
-              <input placeholder="Search symbol or name…" value={search || (inst ? `${inst.symbol} — ${inst.name}` : '')} onChange={(e) => { setSearch(e.target.value); setInstrumentId(''); }} autoFocus={!instrumentId} />
-            </label>
-          )}
-          {isDerived && <div className="row"><b>{instrumentId.split('|').slice(1).join(' ')}</b><Badge kind="model">Synthetic (model-priced)</Badge></div>}
-          {matches.length > 0 && !instrumentId && (
-            <div className="card" style={{ padding: 4 }}>
-              {matches.map((m) => (
-                <div key={m.id} className="row between clickable" style={{ padding: '4px 8px', cursor: 'pointer' }} onClick={() => { setInstrumentId(m.id); setSearch(''); }}>
-                  <span><b>{m.symbol}</b> <span className="muted">{m.name}</span></span>
-                  <span className="mono">{price(m.price)}</span>
-                </div>
-              ))}
+    <aside className="sheet" aria-labelledby="ticket-title" onKeyDown={(e) => e.key === 'Escape' && closeTicket()}>
+      <header>
+        <h2 id="ticket-title">{done ? 'Order placed' : 'Buy or sell'}</h2>
+        <button className="ghost" onClick={closeTicket} aria-label="Close order panel">✕</button>
+      </header>
+      <div className="body">
+        {done ? (
+          <div className="col">
+            <div className="banner ok" role="status">
+              <b>Order {done.order.id} is waiting to execute.</b> {done.order.description}. It is processed on the next trading day ({fmtDate(done.order.activeFrom)}) when you move to the next week; the final price can differ from the estimate.
             </div>
-          )}
-          {inst && (
-            <div className="row small muted">
-              <span>Last close <b className="mono">{price(inst.price)}</b></span>
-              <span>{inst.kind.replace('_', ' ')}</span>
-              {inst.provenance !== 'historical' && <Badge kind={inst.provenance} />}
-              {pos && <span>Position: {pos.quantity} ({pos.side})</span>}
+            {done.warnings?.length > 0 && <ul className="small warn">{done.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
+            <div className="row">
+              <button className="primary" onClick={closeTicket}>Done</button>
+              <button onClick={() => { setDone(undefined); set({ quantity: '', notional: '' }); }}>Place another order</button>
+              <a href="#/portfolio?tab=orders" className="small">See waiting orders</a>
             </div>
-          )}
-          <div className="row">
-            <div className="seg">
-              {actions.map((a) => (
-                <button key={a} className={action === a ? 'on' : ''} onClick={() => setAction(a)}>
-                  {verb[a]}
-                </button>
-              ))}
-            </div>
-            <select value={type} onChange={(e) => setType(e.target.value as OType)} aria-label="Order type">
-              {orderTypes.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-            <span className="small muted"><Term id={type === 'market' ? 'market-order' : type === 'limit' ? 'limit-order' : type === 'stop' ? 'stop-order' : type === 'stop_limit' ? 'stop-limit' : 'trailing-stop'}>What is this?</Term></span>
           </div>
-          <div className="grid g3">
-            {canDollar && (
-              <label className="field">
-                Size by
-                <select value={sizeMode} onChange={(e) => setSizeMode(e.target.value as 'qty' | 'dollars')}>
-                  <option value="qty">{isDerived ? 'Contracts' : 'Shares'}</option>
-                  <option value="dollars">Dollar amount</option>
-                </select>
-              </label>
-            )}
-            {sizeMode === 'dollars' && canDollar ? (
-              <label className="field">Amount ($)<input inputMode="decimal" value={notional} onChange={(e) => setNotional(e.target.value)} /></label>
-            ) : (
-              <label className="field">{isDerived ? 'Contracts' : 'Quantity'}<input inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
-            )}
-            {(type === 'limit' || type === 'stop_limit') && <label className="field">Limit price<input inputMode="decimal" value={limitPrice} onChange={(e) => setLimit(e.target.value)} /></label>}
-            {(type === 'stop' || type === 'stop_limit') && <label className="field">Stop price<input inputMode="decimal" value={stopPrice} onChange={(e) => setStop(e.target.value)} /></label>}
-            {type === 'trailing_stop' && (
-              <>
-                <label className="field">Trail by<select value={trailKind} onChange={(e) => setTrailKind(e.target.value as 'amount' | 'percent')}><option value="percent">Percent</option><option value="amount">Dollars</option></select></label>
-                <label className="field">Trail value<input inputMode="decimal" value={trailValue} onChange={(e) => setTrailValue(e.target.value)} /></label>
-              </>
-            )}
-            <label className="field">
-              <span><Term id="tif">Time in force</Term></span>
-              <select value={tif} onChange={(e) => setTif(e.target.value as 'day')}>
-                <option value="day">Day (next session only)</option>
-                <option value="gtc">Good till cancelled</option>
-                <option value="gtd">Good till date</option>
-              </select>
-            </label>
-            {tif === 'gtd' && <label className="field">Expires on<input type="date" value={gtdDate} onChange={(e) => setGtdDate(e.target.value)} /></label>}
-          </div>
-          {(action === 'buy' || action === 'short') && !isFund && !instrumentId.startsWith('OPT|') && (
-            <details>
-              <summary className="small"><Term id="bracket">Attach take-profit / stop-loss (bracket)</Term></summary>
-              <div className="grid g2" style={{ marginTop: 8 }}>
-                <label className="field">Take-profit (limit)<input inputMode="decimal" value={takeProfit} onChange={(e) => setTP(e.target.value)} /></label>
-                <label className="field">Stop-loss (stop)<input inputMode="decimal" value={stopLoss} onChange={(e) => setSL(e.target.value)} /></label>
+        ) : (
+          <div className="col">
+            {/* 1. What */}
+            {isContract ? (
+              <div>
+                <div className="row tight"><b>{symbol}</b><Badge kind="model">Synthetic, model-priced</Badge></div>
+                {pos && <div className="small muted">You hold {fmtQty(held)} {held === 1 ? unit1 : unit} ({pos.side}).</div>}
               </div>
-            </details>
-          )}
-          <label className="field">Note (optional)<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why this order?" /></label>
-          {error && <div className="banner error">{error}</div>}
-          {preview && (
-            <div className="card" style={{ background: 'var(--panel-2)' }}>
-              <h3>Preview <Badge kind={preview.provenance} /></h3>
-              <dl className="kv-list">
-                <dt>Quantity</dt><dd>{preview.quantity}</dd>
-                <dt>Reference (last close)</dt><dd>{price(preview.referencePrice)}</dd>
-                <dt>Estimated fill price</dt><dd>{price(preview.estimatedPrice)}</dd>
-                <dt>Estimated value</dt><dd>{money(preview.estimatedNotional)}</dd>
-                <dt>Commission</dt><dd>{money(preview.estimatedCommission)}</dd>
-                <dt>Regulatory fees</dt><dd>{money(preview.estimatedFees)}</dd>
-                <dt><Term id="spread">Spread</Term> &amp; <Term id="slippage">slippage</Term> (est.)</dt><dd>{money(preview.estimatedImplicitCost)}</dd>
-                <dt>{action === 'buy' || action === 'cover' ? 'Estimated total cost' : 'Estimated proceeds'}</dt><dd><b>{money(preview.estimatedTotal)}</b></dd>
-                <dt><Term id="buying-power">Buying power</Term></dt><dd>{money(preview.buyingPowerBefore)} → {money(preview.buyingPowerAfter)}</dd>
-                {Number(preview.marginRequirement) > 0 && <><dt><Term id="margin">Margin requirement</Term></dt><dd>{money(preview.marginRequirement)}</dd></>}
-              </dl>
-              <p className="small muted" style={{ marginTop: 8 }}>{preview.executionNote}</p>
-              {preview.warnings.length > 0 && (
-                <ul className="small warn" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                  {preview.warnings.map((w: string) => <li key={w}>{w}</li>)}
-                </ul>
-              )}
-            </div>
-          )}
-          <div className="row">
-            <button onClick={doPreview} disabled={!instrumentId || busy}>Preview</button>
-            <button className={action === 'buy' || action === 'cover' ? 'buy' : 'sell'} onClick={submit} disabled={!preview || busy}>
-              {busy ? <span className="spinner" /> : null} Place {verb[action].toLowerCase()} order
-            </button>
-            <span className="small muted">Orders execute from the next session; see <a href="#/learn?tab=rules">execution rules</a>.</span>
+            ) : (
+              <div>
+                <label className="field">
+                  Instrument
+                  <input
+                    ref={searchRef}
+                    placeholder="Search by symbol or name"
+                    value={search || (inst ? `${inst.symbol} · ${inst.name}` : '')}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      set({ instrumentId: '' });
+                    }}
+                    aria-describedby="inst-info"
+                  />
+                </label>
+                {matches.length > 0 && !instrumentId && (
+                  <div className="instrument-pick" role="listbox" aria-label="Matching instruments">
+                    {matches.map((m) => (
+                      <button key={m.id} type="button" role="option" aria-selected={false} onClick={() => { set({ instrumentId: m.id }); setSearch(''); setTimeout(() => qtyRef.current?.focus()); }}>
+                        <span><b>{m.symbol}</b> <span className="muted">{m.name}</span></span>
+                        <span className="tnum">{price(m.price)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {inst && (
+                  <div id="inst-info" className="small muted" style={{ marginTop: 6 }}>
+                    Last close {price(inst.price)} · {inst.kind.replace('_', ' ')}
+                    {inst.provenance === 'synthetic' ? ' · fictional' : ''}
+                    {pos ? ` · you hold ${fmtQty(held)} ${held === 1 ? unit1 : unit}${pos.side === 'short' ? ' short' : ''}` : ''}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 2. Direction */}
+            {instrumentId && (
+              <div className="seg" role="radiogroup" aria-label="Order direction" style={{ alignSelf: 'flex-start' }}>
+                {actions.map((a) => (
+                  <button key={a} type="button" role="radio" aria-checked={d.action === a} className={d.action === a ? 'on' : ''} onClick={() => set({ action: a })}>
+                    {verb[a]}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 3. How many, with the live estimate right below */}
+            {instrumentId && (
+              <div>
+                {canDollar && (
+                  <div className="seg" role="radiogroup" aria-label="Size the order by" style={{ marginBottom: 8 }}>
+                    <button type="button" role="radio" aria-checked={!dollars} className={!dollars ? 'on' : ''} onClick={() => set({ sizeMode: 'qty' })}>Shares</button>
+                    <button type="button" role="radio" aria-checked={dollars} className={dollars ? 'on' : ''} onClick={() => set({ sizeMode: 'dollars' })}>Dollar amount</button>
+                  </div>
+                )}
+                {dollars ? (
+                  <label className="field">
+                    Amount in dollars
+                    <input inputMode="decimal" value={d.notional} onChange={(e) => set({ notional: e.target.value })} aria-invalid={est.state === 'invalid' || est.state === 'error'} aria-describedby="est-msg" />
+                  </label>
+                ) : (
+                  <>
+                    <label htmlFor="ticket-qty" className="field" style={{ marginBottom: 5 }}>
+                      Number of {unit}
+                    </label>
+                    <div className="stepper" role="group" aria-label={`Number of ${unit}`}>
+                      {(isContract ? CONTRACT_STEPS : SHARE_STEPS).slice(0, 2).map((s) => (
+                        <button key={s} type="button" onClick={() => step(s)} aria-label={`Subtract ${Math.abs(s).toLocaleString('en-US')} ${Math.abs(s) === 1 ? unit1 : unit}`} title={`${fmtStep(s)} ${unit}`}>
+                          {fmtStep(s)}
+                        </button>
+                      ))}
+                      <input
+                        id="ticket-qty"
+                        ref={qtyRef}
+                        inputMode={wholeOnly ? 'numeric' : 'decimal'}
+                        value={d.quantity}
+                        onChange={(e) => set({ quantity: e.target.value })}
+                        aria-invalid={est.state === 'invalid' || est.state === 'error'}
+                        aria-describedby="est-msg"
+                        placeholder="0"
+                      />
+                      {(isContract ? CONTRACT_STEPS : SHARE_STEPS).slice(2).map((s) => (
+                        <button key={s} type="button" onClick={() => step(s)} aria-label={`Add ${s.toLocaleString('en-US')} ${s === 1 ? unit1 : unit}`} title={`${fmtStep(s)} ${unit}`}>
+                          {fmtStep(s)}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="row small muted" style={{ marginTop: 6 }}>
+                      <span>Buttons change the {isContract ? 'contract' : 'share'} count only; nothing is ordered until you press Place order.</span>
+                      {(d.action === 'sell' || d.action === 'cover') && held > 0 && (
+                        <button type="button" className="link small" onClick={() => set({ quantity: String(held) })}>
+                          Use all {fmtQty(held)}
+                        </button>
+                      )}
+                    </div>
+                    {isContract && shown && <div className="small muted">One contract covers {fmtQty(shown.multiplier)} units of the underlying; prices are per unit.</div>}
+                  </>
+                )}
+              </div>
+            )}
+
+            {instrumentId && (
+              <EstimatePanel
+                est={est}
+                fresh={fresh}
+                shown={shown}
+                action={d.action}
+                verb={verb[d.action]}
+                unit={unit}
+                unit1={unit1}
+                symbol={symbol}
+                decisionDate={game.decisionDate}
+                nextSession={nextSession}
+                buySide={buySide}
+                easy={easy}
+              />
+            )}
+
+            {instrumentId && (easy ? <details className="more" open={optionsOpen || undefined}><summary>More order options (order type, timing, note)</summary><div className="more-body">{orderOptions}</div></details> : orderOptions)}
+
+            {submitError && <div className="banner error" role="alert"><b>The order was not placed.</b> {submitError}</div>}
+            {instrumentId && (
+              <div className="row" style={{ position: 'sticky', bottom: -24, background: 'var(--surface)', padding: '10px 0 4px', borderTop: '1px solid var(--line)' }}>
+                <button className={buySide ? 'buy' : 'sell'} onClick={place} disabled={!fresh || busy} aria-describedby="est-msg">
+                  {busy ? <span className="spinner" /> : null}
+                  {busy ? 'Placing…' : fresh ? `Place order: ${verb[d.action].toLowerCase()} ${fmtQty(Number(est.preview.quantity))} ${symbol}` : 'Place order'}
+                </button>
+                <button className="ghost" onClick={closeTicket}>Cancel</button>
+              </div>
+            )}
           </div>
-        </div>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function EstimatePanel(p: { est: Estimate; fresh: boolean; shown: any; action: Action; verb: string; unit: string; unit1: string; symbol: string; decisionDate: string; nextSession?: string; buySide: boolean; easy: boolean }) {
+  const { est, fresh, shown } = p;
+  if (est.state === 'idle') return null;
+  if (est.state === 'invalid' || est.state === 'error') {
+    return (
+      <div className="estimate" id="est-msg" role="status" aria-live="polite">
+        <div className="field-msg error" style={{ marginTop: 0 }}>{est.message}</div>
+        <div className="small muted" style={{ marginTop: 4 }}>No estimate is shown until the order is valid.</div>
+      </div>
+    );
+  }
+  if (!shown) {
+    return (
+      <div className="estimate" id="est-msg" aria-busy="true">
+        <span className="spinner" /> Calculating estimate…
+      </div>
+    );
+  }
+  const q = Number(shown.quantity);
+  const costs = Number(shown.estimatedCommission) + Number(shown.estimatedFees);
+  const total = Number(shown.estimatedTotal);
+  const before = Number(shown.buyingPowerBefore);
+  const after = Number(shown.buyingPowerAfter);
+  const reserve = before - after;
+  const opening = p.action === 'buy' || p.action === 'short';
+  const samePrice = Math.abs(Number(shown.estimatedPrice) - Number(shown.referencePrice)) < 0.00005;
+  return (
+    <div className="estimate" id="est-msg" role="status" aria-live="polite" aria-busy={!fresh}>
+      <div className="row between" style={{ marginBottom: 8 }}>
+        <b>Estimate</b>
+        <span className="small muted">{fresh ? 'not yet executed' : 'updating…'}</span>
+      </div>
+      <dl className="kv-list">
+        <dt>Order</dt>
+        <dd>
+          {p.verb} {fmtQty(q)} {q === 1 ? p.unit1 : p.unit} of {p.symbol}
+        </dd>
+        <dt>Reference price</dt>
+        <dd>
+          {price(shown.referencePrice)}
+          <span className="sub small muted">last close, {fmtDate(p.decisionDate, { weekday: true })}</span>
+        </dd>
+        {!samePrice && (
+          <>
+            <dt>
+              Estimated price incl. <Term id="spread">spread</Term> and <Term id="slippage">slippage</Term>
+            </dt>
+            <dd>{price(shown.estimatedPrice)}</dd>
+          </>
+        )}
+        <dt>Trade value</dt>
+        <dd>{money(shown.estimatedNotional)}</dd>
+        <dt>Commission and fees</dt>
+        <dd>{costs > 0 ? `${p.buySide ? '+' : '−'}${money(costs)}` : money(0)}</dd>
+        {Number(shown.estimatedImplicitCost) > 0 && !p.easy && (
+          <>
+            <dt className="small">Spread and slippage (already in the price above)</dt>
+            <dd className="small muted">{money(shown.estimatedImplicitCost)}</dd>
+          </>
+        )}
+        {Number(shown.marginRequirement) > 0 && (
+          <>
+            <dt><Term id="margin">Margin requirement</Term></dt>
+            <dd>{money(shown.marginRequirement)}</dd>
+          </>
+        )}
+      </dl>
+      <div className="total">
+        <span>{p.buySide ? 'Estimated total cost' : 'Estimated proceeds after costs'}</span>
+        <b>{money(total)}</b>
+      </div>
+      <dl className="kv-list" style={{ marginTop: 8 }}>
+        {opening ? (
+          <>
+            <dt><Term id="buying-power">Available to spend</Term> after this order</dt>
+            <dd>{money(after)}</dd>
+          </>
+        ) : (
+          <>
+            <dt><Term id="buying-power">Available to spend</Term> now</dt>
+            <dd>{money(before)}</dd>
+          </>
+        )}
+      </dl>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>
+        {opening && reserve > total + 0.005 ? `${money(reserve)} is set aside until the order executes, including a reserve in case the price moves. ` : ''}
+        {!opening ? 'Proceeds are added once the sale executes. ' : ''}
+        Executes on the next trading day{p.nextSession ? ` (${fmtDate(p.nextSession)})` : ''}, after you move to the next week; the actual price will differ from this estimate. {p.easy ? '' : shown.executionNote}
+      </p>
+      {shown.warnings?.length > 0 && (
+        <ul className="small warn" style={{ margin: '6px 0 0' }}>
+          {shown.warnings.map((w: string) => <li key={w}>{w}</li>)}
+        </ul>
       )}
-    </Modal>
+    </div>
   );
 }
 
