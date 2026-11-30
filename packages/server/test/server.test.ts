@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { writeSynthetic } from '@tradingsim/data';
 import { buildApp } from '../src/app.js';
 import { Presenter } from '../src/presenter.js';
+import { DatasetRegistry, GameManager, UserStore, createDispatcher, createRoutes } from '../src/index.js';
 
 let dir: string;
 let app: ReturnType<typeof buildApp>;
@@ -118,6 +119,42 @@ describe('no future information reaches the client', () => {
     expect(kstl.instrument.status).toBe('active');
     expect(kstl.instrument.lastDate).toBeUndefined();
     void g;
+  });
+});
+
+describe('in-process dispatcher (standalone build)', () => {
+  it('serves the same routes and error shapes as the HTTP server', async () => {
+    const store = new UserStore(':memory:');
+    const datasets = new DatasetRegistry(dir);
+    const dispatch = createDispatcher(createRoutes(new GameManager(store, datasets), datasets));
+    const call = async (method: string, url: string, body?: unknown) => {
+      const r = await dispatch(method, url, body);
+      return { status: r.status, headers: r.headers, body: r.headers['content-type'].startsWith('application/json') ? JSON.parse(r.body) : r.body };
+    };
+    const prof = await call('POST', '/api/profiles', { name: 'Local' });
+    expect(prof.status).toBe(200);
+    expect((await call('POST', '/api/profiles', { name: '' })).body.error.code).toBe('invalid_request');
+    const g = await call('POST', '/api/games', { profileId: prof.body.id, datasetId: 'synthetic-training', preset: 'advanced', mode: 'sandbox', startDate: '2009-06-01', duration: '3m', mystery: false });
+    expect(g.status).toBe(200);
+    const bad = await call('POST', `/api/games/${g.body.id}/orders/preview`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '1000000', tif: 'day' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.code).toBe('insufficient_buying_power');
+    expect((await call('POST', `/api/games/${g.body.id}/orders`, { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '5', tif: 'day' })).status).toBe(200);
+    const review = await call('POST', `/api/games/${g.body.id}/advance`);
+    expect(review.body.fills[0].symbol).toBe('SMKT');
+    // Percent-encoded option ids in the path are decoded like the HTTP server does.
+    const chain = (await call('GET', `/api/games/${g.body.id}/options/${encodeURIComponent('SYN:MKT')}?expiry=`)).body;
+    const opt = chain.chains[0].rows[0].call.id as string;
+    expect((await call('POST', `/api/games/${g.body.id}/orders`, { instrumentId: opt, action: 'buy', type: 'market', quantity: '1', tif: 'day' })).status).toBe(200);
+    const quote = await call('GET', `/api/games/${g.body.id}/instruments/${encodeURIComponent(opt)}`);
+    expect(quote.status).toBe(200);
+    expect(quote.body.derived).toBe(true);
+    const csv = await call('GET', `/api/games/${g.body.id}/export?format=csv&table=transactions`);
+    expect(csv.headers['content-type']).toMatch(/text\/csv/);
+    expect(csv.headers['content-disposition']).toMatch(/attachment; filename="tradingsim-.*-transactions\.csv"/);
+    expect((await call('GET', `/api/games/${g.body.id}/nothing-here`)).status).toBe(404);
+    expect((await call('GET', '/api/games/unknown-id/state')).status).toBe(404);
+    store.close();
   });
 });
 

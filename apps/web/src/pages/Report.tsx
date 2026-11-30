@@ -4,6 +4,7 @@ import { Card, DataTable, ErrorBox, Loading, Stat, useAsync } from '../component
 import { useApp } from '../context';
 import { cls, fmtDate, money, n, pct } from '../format';
 import { MetricsGrid } from './Analytics';
+import { ExportLink } from '../components/ExportLink';
 
 export default function Report() {
   const { game, refreshKey } = useApp();
@@ -16,8 +17,8 @@ export default function Report() {
       <div className="page-title">
         <h1>{game!.status === 'active' ? 'Interim report' : 'End-of-game report'}: {d.title}</h1>
         <div className="row">
-          <a className="btn" href={`/api/games/${game!.id}/export?format=json`}>Export session log (JSON)</a>
-          <a className="btn" href={`/api/games/${game!.id}/export?format=csv&table=statistics`}>Statistics (CSV)</a>
+          <ExportLink className="btn" url={`/api/games/${game!.id}/export?format=json`}>Export session log (JSON)</ExportLink>
+          <ExportLink className="btn" url={`/api/games/${game!.id}/export?format=csv&table=statistics`}>Statistics (CSV)</ExportLink>
           <button onClick={() => window.print()}>Print</button>
         </div>
       </div>

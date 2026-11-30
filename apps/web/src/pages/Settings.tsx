@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, standalone } from '../api';
 import { Card, DataTable, ErrorBox, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { fmtDate } from '../format';
+import { ExportLink } from '../components/ExportLink';
 
 export default function Settings() {
   const { profile, updateSettings, game, setGameId } = useApp();
@@ -38,12 +39,12 @@ export default function Settings() {
         {game && (
           <Card title="Export this game">
             <div className="col">
-              <a className="btn" href={`/api/games/${game.id}/export?format=json`}>Complete session log (JSON, versioned)</a>
+              <ExportLink className="btn" url={`/api/games/${game.id}/export?format=json`}>Complete session log (JSON, versioned)</ExportLink>
               <div className="row">
-                <a className="btn" href={`/api/games/${game.id}/export?format=csv&table=transactions`}>Transactions CSV</a>
-                <a className="btn" href={`/api/games/${game.id}/export?format=csv&table=portfolio`}>Portfolio history CSV</a>
-                <a className="btn" href={`/api/games/${game.id}/export?format=csv&table=ledger`}>Ledger CSV</a>
-                <a className="btn" href={`/api/games/${game.id}/export?format=csv&table=statistics`}>Statistics CSV</a>
+                <ExportLink className="btn" url={`/api/games/${game.id}/export?format=csv&table=transactions`}>Transactions CSV</ExportLink>
+                <ExportLink className="btn" url={`/api/games/${game.id}/export?format=csv&table=portfolio`}>Portfolio history CSV</ExportLink>
+                <ExportLink className="btn" url={`/api/games/${game.id}/export?format=csv&table=ledger`}>Ledger CSV</ExportLink>
+                <ExportLink className="btn" url={`/api/games/${game.id}/export?format=csv&table=statistics`}>Statistics CSV</ExportLink>
               </div>
               <p className="small muted">The session log contains the configuration, dataset and engine versions and every command, so anyone with the same dataset can replay and verify it.</p>
               {game.mystery && <p className="small warn">Mystery mode: exported files use real dates and names (they are needed to verify the session), so opening them reveals the period.</p>}
@@ -53,9 +54,15 @@ export default function Settings() {
       </div>
       <Card title="About and licences">
         <p className="small">TradingSim is an educational simulator. Nothing in it is investment advice, and results in a simulation say little about real-world skill.</p>
-        <p className="small">Charts: TradingView Lightweight Charts™, Copyright © TradingView, Inc. — <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">tradingview.com</a> (Apache-2.0). Other open-source components are listed in <code>THIRD_PARTY_NOTICES.md</code>.</p>
+        <p className="small">Charts: TradingView Lightweight Charts™, Copyright © TradingView, Inc. — <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">tradingview.com</a> (Apache-2.0). Other open-source components and their licence texts: <a href="./third-party-licenses.txt" target="_blank" rel="noreferrer">third-party-licenses.txt</a>.</p>
         <p className="small muted">Market data are built on this computer from the provider you chose and are subject to that provider's terms; see <code>DATA_SOURCES.md</code>.</p>
       </Card>
+      {standalone && (
+        <Card title="Where your games are saved">
+          <p className="small">This is the browser version: the simulation runs in this page and saves profiles and games in this browser's storage, on this device only. Clearing this site's data (or using a private window) removes them, and they do not follow you to another browser or device.</p>
+          <p className="small muted">To keep a game safe or continue it elsewhere, export its session log (above) and import it on the Compare players page, here or in the desktop version. Build {__BUILD_ID__}.</p>
+        </Card>
+      )}
       {game && (
         <Card title="Save slots" actions={<><input placeholder="Slot name" value={name} onChange={(e) => setName(e.target.value)} /><button className="primary small" onClick={save}>Save now</button></>}>
           {err && <ErrorBox error={err} />}

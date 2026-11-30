@@ -10,6 +10,22 @@ held up.
 > Educational software. Nothing here is investment advice, and no real money
 > is involved.
 
+## How to play
+
+**In your browser (no installation).** Once GitHub Pages is enabled for this
+repository (Settings → Pages → Source: *GitHub Actions*), the workflow in
+`.github/workflows/pages.yml` publishes the browser version at
+<https://duk2k.github.io/TradingSim/> on every push. Share that link: each
+player's profiles and games are saved in their own browser, nothing is sent to
+a server. The browser version includes the synthetic training market only
+(real market data cannot be published because of provider licences); export a
+session log from Settings to back up or move a game.
+
+**On your computer (adds real market history).** Install Node.js 22.13 or
+later, then follow *Quick start* below. To build the browser version yourself:
+`npm run build:standalone`, then serve `apps/web/dist-standalone/` from any
+static web host.
+
 ## Quick start
 
 Requirements: **Node.js 22.13 or later** (uses the built-in `node:sqlite`).

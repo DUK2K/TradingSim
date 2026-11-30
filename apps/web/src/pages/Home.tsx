@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, standalone } from '../api';
 import { Badge, Card, DataTable, ErrorBox, Loading, useAsync } from '../components/ui';
 import { useApp, type Profile } from '../context';
 import { fmtDate, money } from '../format';
@@ -43,7 +43,11 @@ export default function Home() {
             <input placeholder="Your name or nickname" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
             <button className="primary" onClick={create}>Create profile</button>
           </div>
-          <p className="small muted" style={{ marginTop: 8 }}>Profiles are stored only on this computer.</p>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            {standalone
+              ? 'Everything runs in this browser: profiles and games are saved here, on this device only, and nothing is sent to a server. Export a session log to back up a game or move it elsewhere.'
+              : 'Profiles are stored only on this computer.'}
+          </p>
         </Card>
       </div>
     );
@@ -165,7 +169,11 @@ function NewGame({ onCreated }: { onCreated: (id: string) => void }) {
           </div>
           {!datasets.data?.some((d) => !d.synthetic) && (
             <p className="small muted" style={{ marginTop: 8 }}>
-              No historical dataset is installed yet. Real market data cannot be bundled with the app because of provider licences; build one on this computer with <code>npm run data:fetch</code> (see README and DATA_SOURCES.md). The synthetic training market works offline.
+              {standalone ? (
+                <>This online version includes the synthetic training market only. Real market data cannot be published with the app because of provider licences; to play real market history, run TradingSim on your own computer and build a dataset there (see the README on GitHub).</>
+              ) : (
+                <>No historical dataset is installed yet. Real market data cannot be bundled with the app because of provider licences; build one on this computer with <code>npm run data:fetch</code> (see README and DATA_SOURCES.md). The synthetic training market works offline.</>
+              )}
             </p>
           )}
           {ds && !ds.synthetic && ds.coverageNotes?.length > 0 && <details className="small"><summary>Coverage notes ({ds.coverageNotes.length})</summary><ul>{ds.coverageNotes.map((n: string) => <li key={n}>{n}</li>)}</ul></details>}

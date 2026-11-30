@@ -6,6 +6,7 @@ import { Term } from '../components/Term';
 import { Badge, Card, DataTable, ErrorBox, Loading, Modal, Stat, Tabs, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { cls, fmtDate, money, pct, price, qty } from '../format';
+import { ExportLink } from '../components/ExportLink';
 
 export default function Portfolio() {
   const { game, refreshKey, refresh, openTicket, canTrade } = useApp();
@@ -96,7 +97,7 @@ export default function Portfolio() {
         </Card>
       )}
       {tab === 'transactions' && (
-        <Card flush actions={<a className="small" href={`/api/games/${game!.id}/export?format=csv&table=transactions`}>Export CSV</a>} title="Executions">
+        <Card flush actions={<ExportLink className="small" url={`/api/games/${game!.id}/export?format=csv&table=transactions`}>Export CSV</ExportLink>} title="Executions">
           {fills.loading ? <Loading /> : (
             <DataTable rows={fills.data ?? []} empty="No executions yet." columns={[
               { key: 'd', label: 'Date', render: (f: any) => fmtDate(f.date), sort: (f: any) => f.id },
@@ -133,7 +134,7 @@ export default function Portfolio() {
       ))}
       {tab === 'ledger' && (ledger.loading || !ledger.data ? <Loading /> : (
         <div className="grid g3">
-          <Card title="Journal entries (double-entry)" className="span2" flush actions={<a className="small" href={`/api/games/${game!.id}/export?format=csv&table=ledger`}>Export CSV</a>}>
+          <Card title="Journal entries (double-entry)" className="span2" flush actions={<ExportLink className="small" url={`/api/games/${game!.id}/export?format=csv&table=ledger`}>Export CSV</ExportLink>}>
             <DataTable rows={ledger.data.entries} maxRows={200} columns={[
               { key: 'd', label: 'Date', render: (e: any) => fmtDate(e.date) },
               { key: 'k', label: 'Kind', render: (e: any) => <span className="small">{e.kind.replace('_', ' ')}</span> },
