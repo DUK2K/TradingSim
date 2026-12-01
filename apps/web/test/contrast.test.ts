@@ -60,6 +60,11 @@ describe.each([
   it('the secondary accent and text stay readable on hover and raised surfaces', () => {
     for (const fg of ['text', 'text-2', 'accent', 'accent-2']) expect(contrast(t[fg], t['surface-3']), fg).toBeGreaterThanOrEqual(4.5);
   });
+  it('light ink on the highlighted tile and the order slip is readable at every gradient stop', () => {
+    for (const bg of ['feature-1', 'feature-2', 'feature-hover-1']) {
+      for (const fg of ['feature-ink', 'feature-ink-2']) expect(contrast(t[fg], t[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
   it('form borders and the focus ring meet 3:1 against surfaces', () => {
     expect(contrast(t['line-strong'], t.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(t.accent, t.surface)).toBeGreaterThanOrEqual(3);

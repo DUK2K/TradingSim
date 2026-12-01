@@ -1,7 +1,10 @@
 /**
  * Deterministic synthetic training market: FICTIONAL companies, funds,
- * macro data and news, labelled synthetic everywhere (DATA_SOURCES.md §3.5).
- * Nothing here describes real companies or real history.
+ * macro data and news (DATA_SOURCES.md §3.7). Nothing here describes real
+ * companies or real history. The dataset says so in its description and a game
+ * on it says so once when it starts, so individual names, headlines and series
+ * do not repeat the label. Changing text here does not change prices or any
+ * simulation state, so SYNTHETIC_VERSION stays the same.
  */
 import {
   Rng,
@@ -79,31 +82,31 @@ interface CompanySpec {
 }
 
 const COMPANIES: CompanySpec[] = [
-  { sym: 'AURL', name: 'Aurelia Robotics', sector: 'Technology', industry: 'Industrial automation', beta: 1.3, sectorBeta: 1.0, idioVol: 0.28, alpha: 0.04, price: 42, divYield: 0, pe: 34, revenue: 820, margin: 0.14, growth: 0.16, shares: 410, cap: 'large', description: 'Fictional maker of factory robots and machine-vision systems.' },
-  { sym: 'DLWV', name: 'Deltawave Networks', sector: 'Technology', industry: 'Networking equipment', beta: 1.6, sectorBeta: 1.6, idioVol: 0.45, alpha: -0.02, price: 28, divYield: 0, pe: 55, revenue: 300, margin: 0.09, growth: 0.3, shares: 520, cap: 'mid', description: 'Fictional supplier of optical networking gear; heavily exposed to telecom spending.' },
-  { sym: 'QLST', name: 'Quillstone Semiconductors', sector: 'Technology', industry: 'Semiconductors', beta: 1.5, sectorBeta: 1.2, idioVol: 0.34, alpha: 0.0, price: 31, divYield: 0.012, pe: 22, revenue: 1500, margin: 0.17, growth: 0.09, shares: 900, cap: 'large', description: 'Fictional chip designer with cyclical demand.' },
-  { sym: 'JNVS', name: 'Juniper Vale Software', sector: 'Technology', industry: 'Enterprise software', beta: 1.2, sectorBeta: 0.9, idioVol: 0.32, alpha: 0.06, price: 18, divYield: 0, pe: 40, revenue: 120, margin: 0.12, growth: 0.35, shares: 210, listDate: '2006-03-15', cap: 'mid', description: 'Fictional subscription software company that lists on the exchange during the simulation.' },
-  { sym: 'GRAR', name: 'Granite Arch Bank', sector: 'Financials', industry: 'Banks', beta: 1.2, sectorBeta: 1.4, idioVol: 0.22, alpha: 0.0, price: 36, divYield: 0.035, pe: 12, revenue: 2400, margin: 0.22, growth: 0.06, shares: 1100, cap: 'large', description: 'Fictional national bank with large mortgage and credit-card books.' },
-  { sym: 'MRTB', name: 'Meridian Trust Bancorp', sector: 'Financials', industry: 'Regional banks', beta: 1.0, sectorBeta: 1.1, idioVol: 0.2, alpha: 0.0, price: 24, divYield: 0.04, pe: 11, revenue: 600, margin: 0.24, growth: 0.04, shares: 380, cap: 'mid', description: 'Fictional regional bank focused on commercial lending.' },
-  { sym: 'HBLN', name: 'Harborline Insurance', sector: 'Financials', industry: 'Insurance', beta: 0.8, sectorBeta: 0.7, idioVol: 0.18, alpha: 0.01, price: 55, divYield: 0.022, pe: 14, revenue: 1900, margin: 0.09, growth: 0.05, shares: 300, cap: 'large', description: 'Fictional property and casualty insurer.' },
-  { sym: 'CBRG', name: 'Cobalt Ridge Energy', sector: 'Energy', industry: 'Integrated oil and gas', beta: 0.9, sectorBeta: 1.0, idioVol: 0.22, alpha: 0.0, price: 48, divYield: 0.03, pe: 13, revenue: 9000, margin: 0.08, growth: 0.03, shares: 1500, cap: 'large', description: 'Fictional integrated oil producer and refiner.' },
-  { sym: 'TMOG', name: 'Tamarack Oil & Gas', sector: 'Energy', industry: 'Exploration and production', beta: 1.1, sectorBeta: 1.5, idioVol: 0.36, alpha: -0.01, price: 21, divYield: 0, pe: 16, revenue: 700, margin: 0.12, growth: 0.05, shares: 260, cap: 'small', description: 'Fictional exploration company; earnings swing with energy prices.' },
-  { sym: 'FNHP', name: 'Fernhollow Pharmaceuticals', sector: 'Health Care', industry: 'Pharmaceuticals', beta: 0.7, sectorBeta: 0.8, idioVol: 0.2, alpha: 0.02, price: 62, divYield: 0.028, pe: 19, revenue: 3800, margin: 0.21, growth: 0.06, shares: 800, cap: 'large', description: 'Fictional drug maker with a portfolio of patented medicines.' },
-  { sym: 'LMCM', name: 'Lumen Crest Medical', sector: 'Health Care', industry: 'Medical devices', beta: 0.9, sectorBeta: 0.9, idioVol: 0.24, alpha: 0.03, price: 38, divYield: 0.008, pe: 26, revenue: 900, margin: 0.15, growth: 0.1, shares: 330, cap: 'mid', description: 'Fictional maker of imaging and surgical devices.' },
-  { sym: 'NMBT', name: 'Nimbus Biotherapeutics', sector: 'Health Care', industry: 'Biotechnology', beta: 1.2, sectorBeta: 0.6, idioVol: 0.6, alpha: 0.0, price: 9, divYield: 0, pe: 0, revenue: 15, margin: -1.5, growth: 0.25, shares: 120, cap: 'small', description: 'Fictional clinical-stage biotech; results depend on trial outcomes.' },
-  { sym: 'BRMB', name: 'Bramblecrest Foods', sector: 'Consumer Staples', industry: 'Packaged foods', beta: 0.55, sectorBeta: 0.8, idioVol: 0.15, alpha: 0.01, price: 44, divYield: 0.032, pe: 18, revenue: 2600, margin: 0.1, growth: 0.04, shares: 620, cap: 'large', description: 'Fictional maker of breakfast cereals and snacks.' },
-  { sym: 'OKMH', name: 'Oakmere Household', sector: 'Consumer Staples', industry: 'Household products', beta: 0.6, sectorBeta: 0.8, idioVol: 0.16, alpha: 0.01, price: 51, divYield: 0.027, pe: 20, revenue: 3100, margin: 0.12, growth: 0.04, shares: 540, cap: 'large', description: 'Fictional cleaning and personal-care products company.' },
-  { sym: 'EMBL', name: 'Emberline Retail', sector: 'Consumer Discretionary', industry: 'Department stores', beta: 1.1, sectorBeta: 1.1, idioVol: 0.3, alpha: -0.03, price: 33, divYield: 0.02, pe: 15, revenue: 2900, margin: 0.04, growth: 0.02, shares: 280, cap: 'mid', description: 'Fictional chain of mall-based department stores.' },
-  { sym: 'VNTM', name: 'Vantor Motors', sector: 'Consumer Discretionary', industry: 'Automobiles', beta: 1.3, sectorBeta: 1.2, idioVol: 0.3, alpha: -0.01, price: 27, divYield: 0.025, pe: 9, revenue: 11000, margin: 0.03, growth: 0.02, shares: 1300, cap: 'large', description: 'Fictional carmaker with large pension obligations.' },
-  { sym: 'SFLA', name: 'Saffron Lane Apparel', sector: 'Consumer Discretionary', industry: 'Apparel', beta: 1.0, sectorBeta: 1.0, idioVol: 0.27, alpha: 0.02, price: 22, divYield: 0.01, pe: 17, revenue: 450, margin: 0.08, growth: 0.07, shares: 160, cap: 'small', description: 'Fictional clothing brand sold through its own stores.' },
-  { sym: 'KSTL', name: 'Kestrel Airlines', sector: 'Industrials', industry: 'Airlines', beta: 1.3, sectorBeta: 1.0, idioVol: 0.38, alpha: -0.03, price: 17, divYield: 0, pe: 11, revenue: 2100, margin: 0.03, growth: 0.03, shares: 240, cap: 'small', description: 'Fictional regional airline with high debt and fuel costs.' },
-  { sym: 'IRLM', name: 'Ironleaf Machinery', sector: 'Industrials', industry: 'Construction machinery', beta: 1.15, sectorBeta: 1.1, idioVol: 0.24, alpha: 0.01, price: 46, divYield: 0.021, pe: 16, revenue: 4200, margin: 0.09, growth: 0.05, shares: 700, cap: 'large', description: 'Fictional maker of excavators and mining equipment.' },
-  { sym: 'PLFR', name: 'Pelican Freight', sector: 'Industrials', industry: 'Logistics', beta: 1.0, sectorBeta: 1.0, idioVol: 0.22, alpha: 0.01, price: 35, divYield: 0.018, pe: 17, revenue: 2000, margin: 0.06, growth: 0.05, shares: 310, cap: 'mid', description: 'Fictional trucking and parcel delivery company.' },
-  { sym: 'ASGC', name: 'Ashgrove Chemicals', sector: 'Materials', industry: 'Chemicals', beta: 1.05, sectorBeta: 1.0, idioVol: 0.22, alpha: 0.0, price: 39, divYield: 0.029, pe: 14, revenue: 2700, margin: 0.08, growth: 0.04, shares: 480, cap: 'mid', description: 'Fictional producer of industrial chemicals and plastics.' },
-  { sym: 'CPLM', name: 'Copperline Mining', sector: 'Materials', industry: 'Metals and mining', beta: 1.3, sectorBeta: 1.4, idioVol: 0.35, alpha: 0.0, price: 19, divYield: 0.015, pe: 12, revenue: 1100, margin: 0.11, growth: 0.04, shares: 650, cap: 'mid', description: 'Fictional copper and zinc miner.' },
-  { sym: 'HLCU', name: 'Halcyon Utilities', sector: 'Utilities', industry: 'Electric utilities', beta: 0.45, sectorBeta: 0.9, idioVol: 0.13, alpha: 0.0, price: 29, divYield: 0.048, pe: 15, revenue: 1800, margin: 0.11, growth: 0.02, shares: 720, cap: 'large', description: 'Fictional regulated electricity and gas utility.' },
-  { sym: 'WBRT', name: 'Westbridge Property Trust', sector: 'Real Estate', industry: 'REIT – office and retail', beta: 0.9, sectorBeta: 1.0, idioVol: 0.2, alpha: 0.0, price: 26, divYield: 0.058, pe: 17, revenue: 380, margin: 0.3, growth: 0.03, shares: 410, cap: 'mid', assetClass: 'real_estate', description: 'Fictional real estate investment trust owning office and shopping-centre properties.' },
-  { sym: 'STLM', name: 'Starling Media', sector: 'Communication Services', industry: 'Broadcasting and streaming', beta: 1.0, sectorBeta: 1.0, idioVol: 0.25, alpha: 0.01, price: 30, divYield: 0.012, pe: 21, revenue: 1400, margin: 0.12, growth: 0.06, shares: 560, cap: 'large', description: 'Fictional television network operator moving into streaming.' },
+  { sym: 'AURL', name: 'Aurelia Robotics', sector: 'Technology', industry: 'Industrial automation', beta: 1.3, sectorBeta: 1.0, idioVol: 0.28, alpha: 0.04, price: 42, divYield: 0, pe: 34, revenue: 820, margin: 0.14, growth: 0.16, shares: 410, cap: 'large', description: 'Maker of factory robots and machine-vision systems.' },
+  { sym: 'DLWV', name: 'Deltawave Networks', sector: 'Technology', industry: 'Networking equipment', beta: 1.6, sectorBeta: 1.6, idioVol: 0.45, alpha: -0.02, price: 28, divYield: 0, pe: 55, revenue: 300, margin: 0.09, growth: 0.3, shares: 520, cap: 'mid', description: 'Supplier of optical networking gear; heavily exposed to telecom spending.' },
+  { sym: 'QLST', name: 'Quillstone Semiconductors', sector: 'Technology', industry: 'Semiconductors', beta: 1.5, sectorBeta: 1.2, idioVol: 0.34, alpha: 0.0, price: 31, divYield: 0.012, pe: 22, revenue: 1500, margin: 0.17, growth: 0.09, shares: 900, cap: 'large', description: 'Chip designer with cyclical demand.' },
+  { sym: 'JNVS', name: 'Juniper Vale Software', sector: 'Technology', industry: 'Enterprise software', beta: 1.2, sectorBeta: 0.9, idioVol: 0.32, alpha: 0.06, price: 18, divYield: 0, pe: 40, revenue: 120, margin: 0.12, growth: 0.35, shares: 210, listDate: '2006-03-15', cap: 'mid', description: 'Subscription software company that lists on the exchange during the simulation.' },
+  { sym: 'GRAR', name: 'Granite Arch Bank', sector: 'Financials', industry: 'Banks', beta: 1.2, sectorBeta: 1.4, idioVol: 0.22, alpha: 0.0, price: 36, divYield: 0.035, pe: 12, revenue: 2400, margin: 0.22, growth: 0.06, shares: 1100, cap: 'large', description: 'National bank with large mortgage and credit-card books.' },
+  { sym: 'MRTB', name: 'Meridian Trust Bancorp', sector: 'Financials', industry: 'Regional banks', beta: 1.0, sectorBeta: 1.1, idioVol: 0.2, alpha: 0.0, price: 24, divYield: 0.04, pe: 11, revenue: 600, margin: 0.24, growth: 0.04, shares: 380, cap: 'mid', description: 'Regional bank focused on commercial lending.' },
+  { sym: 'HBLN', name: 'Harborline Insurance', sector: 'Financials', industry: 'Insurance', beta: 0.8, sectorBeta: 0.7, idioVol: 0.18, alpha: 0.01, price: 55, divYield: 0.022, pe: 14, revenue: 1900, margin: 0.09, growth: 0.05, shares: 300, cap: 'large', description: 'Property and casualty insurer.' },
+  { sym: 'CBRG', name: 'Cobalt Ridge Energy', sector: 'Energy', industry: 'Integrated oil and gas', beta: 0.9, sectorBeta: 1.0, idioVol: 0.22, alpha: 0.0, price: 48, divYield: 0.03, pe: 13, revenue: 9000, margin: 0.08, growth: 0.03, shares: 1500, cap: 'large', description: 'Integrated oil producer and refiner.' },
+  { sym: 'TMOG', name: 'Tamarack Oil & Gas', sector: 'Energy', industry: 'Exploration and production', beta: 1.1, sectorBeta: 1.5, idioVol: 0.36, alpha: -0.01, price: 21, divYield: 0, pe: 16, revenue: 700, margin: 0.12, growth: 0.05, shares: 260, cap: 'small', description: 'Exploration company; earnings swing with energy prices.' },
+  { sym: 'FNHP', name: 'Fernhollow Pharmaceuticals', sector: 'Health Care', industry: 'Pharmaceuticals', beta: 0.7, sectorBeta: 0.8, idioVol: 0.2, alpha: 0.02, price: 62, divYield: 0.028, pe: 19, revenue: 3800, margin: 0.21, growth: 0.06, shares: 800, cap: 'large', description: 'Drug maker with a portfolio of patented medicines.' },
+  { sym: 'LMCM', name: 'Lumen Crest Medical', sector: 'Health Care', industry: 'Medical devices', beta: 0.9, sectorBeta: 0.9, idioVol: 0.24, alpha: 0.03, price: 38, divYield: 0.008, pe: 26, revenue: 900, margin: 0.15, growth: 0.1, shares: 330, cap: 'mid', description: 'Maker of imaging and surgical devices.' },
+  { sym: 'NMBT', name: 'Nimbus Biotherapeutics', sector: 'Health Care', industry: 'Biotechnology', beta: 1.2, sectorBeta: 0.6, idioVol: 0.6, alpha: 0.0, price: 9, divYield: 0, pe: 0, revenue: 15, margin: -1.5, growth: 0.25, shares: 120, cap: 'small', description: 'Clinical-stage biotech; results depend on trial outcomes.' },
+  { sym: 'BRMB', name: 'Bramblecrest Foods', sector: 'Consumer Staples', industry: 'Packaged foods', beta: 0.55, sectorBeta: 0.8, idioVol: 0.15, alpha: 0.01, price: 44, divYield: 0.032, pe: 18, revenue: 2600, margin: 0.1, growth: 0.04, shares: 620, cap: 'large', description: 'Maker of breakfast cereals and snacks.' },
+  { sym: 'OKMH', name: 'Oakmere Household', sector: 'Consumer Staples', industry: 'Household products', beta: 0.6, sectorBeta: 0.8, idioVol: 0.16, alpha: 0.01, price: 51, divYield: 0.027, pe: 20, revenue: 3100, margin: 0.12, growth: 0.04, shares: 540, cap: 'large', description: 'Cleaning and personal-care products company.' },
+  { sym: 'EMBL', name: 'Emberline Retail', sector: 'Consumer Discretionary', industry: 'Department stores', beta: 1.1, sectorBeta: 1.1, idioVol: 0.3, alpha: -0.03, price: 33, divYield: 0.02, pe: 15, revenue: 2900, margin: 0.04, growth: 0.02, shares: 280, cap: 'mid', description: 'Chain of mall-based department stores.' },
+  { sym: 'VNTM', name: 'Vantor Motors', sector: 'Consumer Discretionary', industry: 'Automobiles', beta: 1.3, sectorBeta: 1.2, idioVol: 0.3, alpha: -0.01, price: 27, divYield: 0.025, pe: 9, revenue: 11000, margin: 0.03, growth: 0.02, shares: 1300, cap: 'large', description: 'Carmaker with large pension obligations.' },
+  { sym: 'SFLA', name: 'Saffron Lane Apparel', sector: 'Consumer Discretionary', industry: 'Apparel', beta: 1.0, sectorBeta: 1.0, idioVol: 0.27, alpha: 0.02, price: 22, divYield: 0.01, pe: 17, revenue: 450, margin: 0.08, growth: 0.07, shares: 160, cap: 'small', description: 'Clothing brand sold through its own stores.' },
+  { sym: 'KSTL', name: 'Kestrel Airlines', sector: 'Industrials', industry: 'Airlines', beta: 1.3, sectorBeta: 1.0, idioVol: 0.38, alpha: -0.03, price: 17, divYield: 0, pe: 11, revenue: 2100, margin: 0.03, growth: 0.03, shares: 240, cap: 'small', description: 'Regional airline with high debt and fuel costs.' },
+  { sym: 'IRLM', name: 'Ironleaf Machinery', sector: 'Industrials', industry: 'Construction machinery', beta: 1.15, sectorBeta: 1.1, idioVol: 0.24, alpha: 0.01, price: 46, divYield: 0.021, pe: 16, revenue: 4200, margin: 0.09, growth: 0.05, shares: 700, cap: 'large', description: 'Maker of excavators and mining equipment.' },
+  { sym: 'PLFR', name: 'Pelican Freight', sector: 'Industrials', industry: 'Logistics', beta: 1.0, sectorBeta: 1.0, idioVol: 0.22, alpha: 0.01, price: 35, divYield: 0.018, pe: 17, revenue: 2000, margin: 0.06, growth: 0.05, shares: 310, cap: 'mid', description: 'Trucking and parcel delivery company.' },
+  { sym: 'ASGC', name: 'Ashgrove Chemicals', sector: 'Materials', industry: 'Chemicals', beta: 1.05, sectorBeta: 1.0, idioVol: 0.22, alpha: 0.0, price: 39, divYield: 0.029, pe: 14, revenue: 2700, margin: 0.08, growth: 0.04, shares: 480, cap: 'mid', description: 'Producer of industrial chemicals and plastics.' },
+  { sym: 'CPLM', name: 'Copperline Mining', sector: 'Materials', industry: 'Metals and mining', beta: 1.3, sectorBeta: 1.4, idioVol: 0.35, alpha: 0.0, price: 19, divYield: 0.015, pe: 12, revenue: 1100, margin: 0.11, growth: 0.04, shares: 650, cap: 'mid', description: 'Copper and zinc miner.' },
+  { sym: 'HLCU', name: 'Halcyon Utilities', sector: 'Utilities', industry: 'Electric utilities', beta: 0.45, sectorBeta: 0.9, idioVol: 0.13, alpha: 0.0, price: 29, divYield: 0.048, pe: 15, revenue: 1800, margin: 0.11, growth: 0.02, shares: 720, cap: 'large', description: 'Regulated electricity and gas utility.' },
+  { sym: 'WBRT', name: 'Westbridge Property Trust', sector: 'Real Estate', industry: 'REIT – office and retail', beta: 0.9, sectorBeta: 1.0, idioVol: 0.2, alpha: 0.0, price: 26, divYield: 0.058, pe: 17, revenue: 380, margin: 0.3, growth: 0.03, shares: 410, cap: 'mid', assetClass: 'real_estate', description: 'Real estate investment trust owning office and shopping-centre properties.' },
+  { sym: 'STLM', name: 'Starling Media', sector: 'Communication Services', industry: 'Broadcasting and streaming', beta: 1.0, sectorBeta: 1.0, idioVol: 0.25, alpha: 0.01, price: 30, divYield: 0.012, pe: 21, revenue: 1400, margin: 0.12, growth: 0.06, shares: 560, cap: 'large', description: 'Television network operator moving into streaming.' },
 ];
 
 const SECTORS = [...new Set(COMPANIES.map((c) => c.sector))];
@@ -135,7 +138,7 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
   const observations: SeriesObservation[] = [];
   let evId = 0;
   const news = (e: Omit<NewsEvent, 'id' | 'provenance' | 'sourceName'> & { sourceName?: string }) =>
-    events.push({ ...e, id: `syn-${++evId}`, provenance: 'synthetic', sourceName: e.sourceName ?? 'Synthetic newswire' });
+    events.push({ ...e, id: `syn-${++evId}`, provenance: 'synthetic', sourceName: e.sourceName ?? 'Newswire' });
 
   // ---------------------------------------------------------------------------
   // Market factor with volatility clustering (GARCH-style)
@@ -205,13 +208,13 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
       const prevYoY = yoy(prevMs);
       const nowYoY = (cFirst / (cpiByMonth.get(fromParts(+ms.slice(0, 4) - 1, +ms.slice(5, 7), 1)) ?? cFirst) - 1) * 100;
       const consensus = Math.round((prevYoY + (rng.next() - 0.5) * 0.3) * 10) / 10;
-      calendarEvents.push({ id: `cal-cpi-${ms}`, scheduledDate: rc, knownSince: fromParts(+rc.slice(0, 4), 1, 1), type: 'economic_release', title: 'Consumer price index release (synthetic)', seriesId: 'SYN_CPI' });
+      calendarEvents.push({ id: `cal-cpi-${ms}`, scheduledDate: rc, knownSince: fromParts(+rc.slice(0, 4), 1, 1), type: 'economic_release', title: 'Consumer price index release', seriesId: 'SYN_CPI' });
       news({
         availableDate: rc,
         eventDate: rc,
         category: 'economy',
         title: `Consumer prices up ${nowYoY.toFixed(1)} % from a year earlier`,
-        body: `The synthetic statistics office reported the consumer price index for ${ms.slice(0, 7)}. Year-over-year inflation was ${nowYoY.toFixed(1)} % (previous month ${prevYoY.toFixed(1)} %; synthetic consensus forecast ${consensus.toFixed(1)} %). The figure may be revised next month.`,
+        body: `The statistics office reported the consumer price index for ${ms.slice(0, 7)}. Year-over-year inflation was ${nowYoY.toFixed(1)} % (previous month ${prevYoY.toFixed(1)} %; consensus forecast ${consensus.toFixed(1)} %). The figure may be revised next month.`,
         importance: Math.abs(nowYoY - consensus) > 0.3 ? 3 : 2,
         instruments: [],
         tags: ['inflation', 'cpi', 'economic-release'],
@@ -220,13 +223,13 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     }
     if (rj >= START && rj <= END) {
       const prevU = unByMonth.get(monthStarts[monthStarts.indexOf(ms) - 1]) ?? u;
-      calendarEvents.push({ id: `cal-jobs-${ms}`, scheduledDate: rj, knownSince: fromParts(+rj.slice(0, 4), 1, 1), type: 'economic_release', title: 'Employment report (synthetic)', seriesId: 'SYN_UNRATE' });
+      calendarEvents.push({ id: `cal-jobs-${ms}`, scheduledDate: rj, knownSince: fromParts(+rj.slice(0, 4), 1, 1), type: 'economic_release', title: 'Employment report', seriesId: 'SYN_UNRATE' });
       news({
         availableDate: rj,
         eventDate: rj,
         category: 'economy',
         title: `Unemployment rate ${uFirst > prevU ? 'rises' : uFirst < prevU ? 'falls' : 'holds'} at ${uFirst.toFixed(1)} %`,
-        body: `The synthetic employment report for ${ms.slice(0, 7)} showed an unemployment rate of ${uFirst.toFixed(1)} % (previous ${prevU.toFixed(1)} %). Employment data are revised as more survey responses arrive.`,
+        body: `The employment report for ${ms.slice(0, 7)} showed an unemployment rate of ${uFirst.toFixed(1)} % (previous ${prevU.toFixed(1)} %). Employment data are revised as more survey responses arrive.`,
         importance: Math.abs(uFirst - prevU) >= 0.3 ? 3 : 2,
         instruments: [],
         tags: ['employment', 'economic-release'],
@@ -248,7 +251,7 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
       observations.push({ seriesId: 'SYN_GDP', period: qs, availableDate: cal.sessionOnOrAfter(addDays(adv, 30)), value: second });
       observations.push({ seriesId: 'SYN_GDP', period: qs, availableDate: cal.sessionOnOrAfter(addDays(adv, 60)), value: truth });
       if (adv >= START && adv <= END) {
-        calendarEvents.push({ id: `cal-gdp-${qs}`, scheduledDate: adv, knownSince: fromParts(+adv.slice(0, 4), 1, 1), type: 'economic_release', title: 'GDP advance estimate (synthetic)', seriesId: 'SYN_GDP' });
+        calendarEvents.push({ id: `cal-gdp-${qs}`, scheduledDate: adv, knownSince: fromParts(+adv.slice(0, 4), 1, 1), type: 'economic_release', title: 'GDP advance estimate', seriesId: 'SYN_GDP' });
         news({
           availableDate: adv,
           eventDate: adv,
@@ -300,14 +303,14 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     if (m >= START) {
       policyChanges.set(m, policy);
       const isEmergency = m === emergency;
-      if (!isEmergency) calendarEvents.push({ id: `cal-policy-${m}`, scheduledDate: m, knownSince: fromParts(+m.slice(0, 4), 1, 1) < START ? START : fromParts(+m.slice(0, 4), 1, 1), type: 'central_bank', title: 'Central bank policy decision (synthetic)', seriesId: 'SYN_POLICY' });
+      if (!isEmergency) calendarEvents.push({ id: `cal-policy-${m}`, scheduledDate: m, knownSince: fromParts(+m.slice(0, 4), 1, 1) < START ? START : fromParts(+m.slice(0, 4), 1, 1), type: 'central_bank', title: 'Central bank policy decision', seriesId: 'SYN_POLICY' });
       const verb = policy > before ? `raises its policy rate to ${policy.toFixed(2)} %` : policy < before ? `cuts its policy rate to ${policy.toFixed(2)} %` : `holds its policy rate at ${policy.toFixed(2)} %`;
       news({
         availableDate: m,
         eventDate: m,
         category: 'central-bank',
         title: `${isEmergency ? 'In an unscheduled meeting, the central bank ' : 'Central bank '}${verb}`,
-        body: `The synthetic central bank ${verb.replace('its', 'the')}${isEmergency ? ' at an emergency meeting called outside its regular schedule' : ''}. Its statement cited inflation of about ${pi.toFixed(1)} % and an unemployment rate of ${u.toFixed(1)} %. ${policy > before ? 'Committee members noted upside risks to inflation; some argued the economy could slow as a result.' : policy < before ? 'The statement pointed to downside risks to growth; some participants questioned whether lower rates would be enough.' : 'Members were divided on the next move.'}`,
+        body: `The central bank ${verb.replace('its', 'the')}${isEmergency ? ' at an emergency meeting called outside its regular schedule' : ''}. Its statement cited inflation of about ${pi.toFixed(1)} % and an unemployment rate of ${u.toFixed(1)} %. ${policy > before ? 'Committee members noted upside risks to inflation; some argued the economy could slow as a result.' : policy < before ? 'The statement pointed to downside risks to growth; some participants questioned whether lower rates would be enough.' : 'Members were divided on the next move.'}`,
         importance: policy !== before ? 3 : 2,
         instruments: [],
         tags: ['monetary-policy', 'interest-rates'],
@@ -385,7 +388,7 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     const prev = t ? indexLevel[t - 1] : c;
     return { date: dates[t], ...ohlc(prev, c, vol[t] / Math.sqrt(252), 0.3), volume: 0 };
   });
-  instruments.push({ id: 'SYN:IDX', symbol: 'SYNX', name: 'Synthetic Market Index', kind: 'index', assetClass: 'equity', currency: 'USD', firstDate: START, provenance: 'synthetic', source: SRC, tradable: false, shortable: false, optionable: false, description: 'Fictional broad-market price index of the training market (not tradable; see the index ETF).', attrs: { benchmarkRole: 'index' } });
+  instruments.push({ id: 'SYN:IDX', symbol: 'SYNX', name: 'Synthetic Market Index', kind: 'index', assetClass: 'equity', currency: 'USD', firstDate: START, provenance: 'synthetic', source: SRC, tradable: false, shortable: false, optionable: false, description: 'Broad-market price index of the training market (not tradable; see the index ETF).', attrs: { benchmarkRole: 'index' } });
 
   // Market ETF: tracks index/10 with 0.09 % expense and quarterly dividends (~1.8 %).
   const etfFrom = (id: string, symbol: string, name: string, desc: string, rets: number[], opts: { start: number; expense: number; divYield: number; assetClass: Instrument['assetClass']; sector?: string; kind?: Instrument['kind']; region?: string; volume: number; optionable?: boolean; indexProduct?: boolean; totalReturnInput?: boolean }) => {
@@ -408,12 +411,12 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     pushSeriesBars(id, closes, opts.volume);
     instruments.push({ id, symbol, name, kind: opts.kind ?? 'etf', assetClass: opts.assetClass, sector: opts.sector, region: opts.region ?? 'United States', country: 'Synthetic', currency: 'USD', firstDate: START, expenseRatio: opts.expense, provenance: 'synthetic', source: SRC, tradable: true, shortable: (opts.kind ?? 'etf') === 'etf', optionable: !!opts.optionable, description: desc, attrs: { indexProduct: !!opts.indexProduct } });
   };
-  etfFrom('SYN:MKT', 'SMKT', 'Synthetic Total Market ETF', 'Fictional ETF tracking the synthetic market index.', mkt, { start: 100, expense: 0.0009, divYield: 0.018, assetClass: 'equity', volume: 9e6, optionable: true, indexProduct: true });
-  etfFrom('SYN:XTEC', 'SXTC', 'Synthetic Technology Sector ETF', 'Fictional ETF holding the training market\'s technology companies.', mkt.map((m, t) => 1.2 * m + sectorRet['Technology'][t]), { start: 50, expense: 0.0015, divYield: 0.006, assetClass: 'equity', sector: 'Technology', volume: 3e6 });
-  etfFrom('SYN:XFIN', 'SXFN', 'Synthetic Financials Sector ETF', 'Fictional ETF holding banks and insurers.', mkt.map((m, t) => 1.15 * m + sectorRet['Financials'][t]), { start: 40, expense: 0.0015, divYield: 0.025, assetClass: 'equity', sector: 'Financials', volume: 3e6 });
-  etfFrom('SYN:XNRG', 'SXNG', 'Synthetic Energy Sector ETF', 'Fictional ETF holding energy producers.', mkt.map((m, t) => 0.9 * m + sectorRet['Energy'][t]), { start: 45, expense: 0.0015, divYield: 0.028, assetClass: 'equity', sector: 'Energy', volume: 2e6 });
-  etfFrom('SYN:INTL', 'SINT', 'Synthetic International Developed ETF', 'Fictional ETF of companies in other developed markets (synthetic).', mkt.map((m) => 0.85 * m + (0.13 / Math.sqrt(252)) * rng.normal()), { start: 60, expense: 0.0035, divYield: 0.026, assetClass: 'equity', region: 'International developed', volume: 2.5e6 });
-  etfFrom('SYN:EMKT', 'SEMK', 'Synthetic Emerging Markets ETF', 'Fictional emerging-markets equity ETF (synthetic).', mkt.map((m) => 1.2 * m + 0.02 / 252 + (0.1 / Math.sqrt(252)) * rng.normal()), { start: 30, expense: 0.0068, divYield: 0.02, assetClass: 'equity', region: 'Emerging markets', volume: 4e6 });
+  etfFrom('SYN:MKT', 'SMKT', 'Synthetic Total Market ETF', 'ETF tracking the synthetic market index.', mkt, { start: 100, expense: 0.0009, divYield: 0.018, assetClass: 'equity', volume: 9e6, optionable: true, indexProduct: true });
+  etfFrom('SYN:XTEC', 'SXTC', 'Synthetic Technology Sector ETF', 'ETF holding the training market\'s technology companies.', mkt.map((m, t) => 1.2 * m + sectorRet['Technology'][t]), { start: 50, expense: 0.0015, divYield: 0.006, assetClass: 'equity', sector: 'Technology', volume: 3e6 });
+  etfFrom('SYN:XFIN', 'SXFN', 'Synthetic Financials Sector ETF', 'ETF holding banks and insurers.', mkt.map((m, t) => 1.15 * m + sectorRet['Financials'][t]), { start: 40, expense: 0.0015, divYield: 0.025, assetClass: 'equity', sector: 'Financials', volume: 3e6 });
+  etfFrom('SYN:XNRG', 'SXNG', 'Synthetic Energy Sector ETF', 'ETF holding energy producers.', mkt.map((m, t) => 0.9 * m + sectorRet['Energy'][t]), { start: 45, expense: 0.0015, divYield: 0.028, assetClass: 'equity', sector: 'Energy', volume: 2e6 });
+  etfFrom('SYN:INTL', 'SINT', 'Synthetic International Developed ETF', 'ETF of companies in other developed markets.', mkt.map((m) => 0.85 * m + (0.13 / Math.sqrt(252)) * rng.normal()), { start: 60, expense: 0.0035, divYield: 0.026, assetClass: 'equity', region: 'International developed', volume: 2.5e6 });
+  etfFrom('SYN:EMKT', 'SEMK', 'Synthetic Emerging Markets ETF', 'Emerging-markets equity ETF.', mkt.map((m) => 1.2 * m + 0.02 / 252 + (0.1 / Math.sqrt(252)) * rng.normal()), { start: 30, expense: 0.0068, divYield: 0.02, assetClass: 'equity', region: 'Emerging markets', volume: 4e6 });
   // Bond returns: carry minus duration × change in yield (+ a little credit beta and noise).
   const bondRets = (duration: number, credit: number) =>
     dates.map((_, t) => {
@@ -423,17 +426,17 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     });
   const bond6 = bondRets(6, 0.2);
   const bond17 = bondRets(17, 0);
-  etfFrom('SYN:BOND', 'SBND', 'Synthetic Aggregate Bond ETF', 'Fictional investment-grade bond ETF (duration ≈ 6 years). Interest income is distributed quarterly.', bond6, { start: 100, expense: 0.0005, divYield: 0.03, assetClass: 'fixed_income', volume: 2e6, totalReturnInput: true });
-  etfFrom('SYN:TBND', 'STLT', 'Synthetic Long Treasury ETF', 'Fictional long-dated government bond ETF (duration ≈ 17 years).', bond17, { start: 90, expense: 0.0015, divYield: 0.035, assetClass: 'fixed_income', volume: 1.5e6, totalReturnInput: true });
-  etfFrom('SYN:GOLD', 'SGLD', 'Synthetic Gold Trust', 'Fictional gold-backed fund. Gold has no income and its price can rise or fall in both crises and inflation.', dates.map((d, t) => {
+  etfFrom('SYN:BOND', 'SBND', 'Synthetic Aggregate Bond ETF', 'Investment-grade bond ETF (duration ≈ 6 years). Interest income is distributed quarterly.', bond6, { start: 100, expense: 0.0005, divYield: 0.03, assetClass: 'fixed_income', volume: 2e6, totalReturnInput: true });
+  etfFrom('SYN:TBND', 'STLT', 'Synthetic Long Treasury ETF', 'Long-dated government bond ETF (duration ≈ 17 years).', bond17, { start: 90, expense: 0.0015, divYield: 0.035, assetClass: 'fixed_income', volume: 1.5e6, totalReturnInput: true });
+  etfFrom('SYN:GOLD', 'SGLD', 'Synthetic Gold Trust', 'Gold-backed fund. Gold has no income and its price can rise or fall in both crises and inflation.', dates.map((d, t) => {
     const reg = regimeAt(d);
     return (reg.inflation - 0.02) * 2 / 252 - 0.1 * mkt[t] + (0.15 / Math.sqrt(252)) * rng.normal();
   }), { start: 42, expense: 0.004, divYield: 0, assetClass: 'commodity', volume: 3e6 });
-  etfFrom('SYN:IDXF', 'SIDXF', 'Synthetic 500 Index Fund (mutual fund)', 'Fictional index mutual fund priced once a day at NAV.', mkt, { start: 85, expense: 0.0015, divYield: 0.017, assetClass: 'equity', kind: 'mutual_fund', volume: 0 });
-  etfFrom('SYN:BAL', 'SBALX', 'Synthetic Balanced Fund (mutual fund)', 'Fictional actively managed 60/40 stock/bond mutual fund.', mkt.map((m, t) => 0.6 * (m + 0.018 / 252) + 0.4 * bond6[t] - 0.022 / 252), { start: 20, expense: 0.006, divYield: 0.022, assetClass: 'multi_asset', kind: 'mutual_fund', volume: 0 });
+  etfFrom('SYN:IDXF', 'SIDXF', 'Synthetic 500 Index Fund (mutual fund)', 'Index mutual fund priced once a day at NAV.', mkt, { start: 85, expense: 0.0015, divYield: 0.017, assetClass: 'equity', kind: 'mutual_fund', volume: 0 });
+  etfFrom('SYN:BAL', 'SBALX', 'Synthetic Balanced Fund (mutual fund)', 'Actively managed 60/40 stock/bond mutual fund.', mkt.map((m, t) => 0.6 * (m + 0.018 / 252) + 0.4 * bond6[t] - 0.022 / 252), { start: 20, expense: 0.006, divYield: 0.022, assetClass: 'multi_asset', kind: 'mutual_fund', volume: 0 });
   // Money market: $1 NAV, yield from the bill rate.
   bars['SYN:MMF'] = dates.map((d) => ({ date: d, open: 1, high: 1, low: 1, close: 1, volume: 0 }));
-  instruments.push({ id: 'SYN:MMF', symbol: 'SMMXX', name: 'Synthetic Money Market Fund', kind: 'money_market', assetClass: 'cash', currency: 'USD', firstDate: START, expenseRatio: 0.0015, provenance: 'synthetic', source: SRC, tradable: true, shortable: false, optionable: false, description: 'Fictional money market fund with a stable $1.00 NAV; income accrues daily at the bill rate minus a 0.15 % expense ratio.' });
+  instruments.push({ id: 'SYN:MMF', symbol: 'SMMXX', name: 'Synthetic Money Market Fund', kind: 'money_market', assetClass: 'cash', currency: 'USD', firstDate: START, expenseRatio: 0.0015, provenance: 'synthetic', source: SRC, tradable: true, shortable: false, optionable: false, description: 'Money market fund with a stable $1.00 NAV; income accrues daily at the bill rate minus a 0.15 % expense ratio.' });
 
   // ---------------------------------------------------------------------------
   // Companies
@@ -587,14 +590,14 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
         if (d === KESTREL_BANKRUPTCY_FILED) news({ availableDate: d, eventDate: d, category: 'corporate', title: 'Kestrel Airlines files for bankruptcy protection', body: 'Kestrel Airlines (KSTL) filed for bankruptcy protection before the market opened. The company said flights will continue while it reorganises. Equity holders are typically last in line in a bankruptcy and often receive nothing; the exchange said it will delist the shares.', importance: 3, instruments: [id], tags: ['bankruptcy'], perspectives: ['Why can a bankrupt company\'s shares still trade above zero for a while?'] });
         if (d === dates[dates.indexOf(KESTREL_DELISTED) - 1]) {
           delisted = true;
-          actions.push({ id: `${id}-delist`, instrumentId: id, type: 'delisting', exDate: KESTREL_DELISTED, reason: 'bankruptcy', terms: { worthless: true }, details: 'Equity cancelled in reorganisation (synthetic).', source: SRC });
+          actions.push({ id: `${id}-delist`, instrumentId: id, type: 'delisting', exDate: KESTREL_DELISTED, reason: 'bankruptcy', terms: { worthless: true }, details: 'Equity cancelled in reorganisation.', source: SRC });
         }
       }
       if (c.sym === 'SFLA') {
-        if (d === SAFFRON_OFFER_ANNOUNCED) news({ availableDate: d, eventDate: d, category: 'corporate', title: `Saffron Lane Apparel agrees to be acquired for $${saffronOffer} a share in cash`, body: `A fictional private-equity firm agreed to buy Saffron Lane Apparel (SFLA) for $${saffronOffer} per share in cash, a premium to the previous close. The deal requires shareholder and regulatory approval and is expected to close in about three months. Shares usually trade slightly below the offer price until closing, reflecting time value and the risk that the deal fails.`, importance: 3, instruments: [id], tags: ['merger', 'acquisition'], perspectives: ['What is merger arbitrage, and what risk does the remaining price gap represent?'] });
+        if (d === SAFFRON_OFFER_ANNOUNCED) news({ availableDate: d, eventDate: d, category: 'corporate', title: `Saffron Lane Apparel agrees to be acquired for $${saffronOffer} a share in cash`, body: `A private-equity firm agreed to buy Saffron Lane Apparel (SFLA) for $${saffronOffer} per share in cash, a premium to the previous close. The deal requires shareholder and regulatory approval and is expected to close in about three months. Shares usually trade slightly below the offer price until closing, reflecting time value and the risk that the deal fails.`, importance: 3, instruments: [id], tags: ['merger', 'acquisition'], perspectives: ['What is merger arbitrage, and what risk does the remaining price gap represent?'] });
         if (d === dates[dates.indexOf(SAFFRON_CLOSED) - 1]) {
           delisted = true;
-          actions.push({ id: `${id}-delist`, instrumentId: id, type: 'delisting', exDate: SAFFRON_CLOSED, announceDate: SAFFRON_OFFER_ANNOUNCED, reason: 'acquired', terms: { cashPerShare: saffronOffer }, details: 'Cash acquisition (synthetic).', source: SRC });
+          actions.push({ id: `${id}-delist`, instrumentId: id, type: 'delisting', exDate: SAFFRON_CLOSED, announceDate: SAFFRON_OFFER_ANNOUNCED, reason: 'acquired', terms: { cashPerShare: saffronOffer }, details: 'Cash acquisition.', source: SRC });
           news({ availableDate: d, eventDate: d, category: 'corporate', title: 'Saffron Lane Apparel acquisition completed; shares to be delisted', body: `Shareholders of record will receive $${saffronOffer} in cash per share. This is the final trading day.`, importance: 2, instruments: [id], tags: ['merger'] });
         }
       }
@@ -608,7 +611,7 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
           `${c.name} names a new chief financial officer`,
           `${c.name} opens a new regional office`,
           `${c.name} presents at an industry conference`,
-          `Synthetic Securities analyst raises ${c.sym} price target; another firm keeps a "sell" rating`,
+          `An analyst raises ${c.sym} price target; another firm keeps a "sell" rating`,
           `${c.name} renews a credit facility on similar terms`,
         ];
         news({ availableDate: d, eventDate: d, category: 'corporate', title: rng.pick(items), body: 'Routine company news with no financial figures disclosed. Many headlines have little effect on value; part of analysis is deciding what matters.', importance: 1, instruments: [id], tags: ['routine'] });
@@ -653,16 +656,16 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
   }
 
   const series: SeriesInfo[] = [
-    { id: 'SYN_POLICY', name: 'Policy rate (synthetic)', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', dayCount: 360, description: 'Target interest rate of the fictional central bank.' },
-    { id: 'SYN_TBILL3M', name: '3-month bill yield (synthetic)', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', dayCount: 365, description: 'Short-term government bill yield.' },
-    { id: 'SYN_Y2', name: '2-year government yield (synthetic)', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
-    { id: 'SYN_Y10', name: '10-year government yield (synthetic)', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
-    { id: 'SYN_CPI', name: 'Consumer price index (synthetic)', category: 'Inflation', units: 'index', frequency: 'monthly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', description: 'First release around the 15th of the following month; revised a month later.' },
-    { id: 'SYN_UNRATE', name: 'Unemployment rate (synthetic)', category: 'Labour market', units: 'percent', frequency: 'monthly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
-    { id: 'SYN_GDP', name: 'Real GDP growth, annualised (synthetic)', category: 'Growth', units: 'percent', frequency: 'quarterly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', description: 'Advance estimate ~4 weeks after the quarter, revised twice.' },
-    { id: 'SYN_VOL', name: 'Market volatility index (synthetic)', category: 'Markets', units: 'index', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
-    { id: 'SYN_OIL', name: 'Crude oil price (synthetic)', category: 'Commodities', units: 'USD per barrel', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
-    { id: 'SYN_SENT', name: 'Consumer sentiment (synthetic)', category: 'Sentiment', units: 'index', frequency: 'monthly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
+    { id: 'SYN_POLICY', name: 'Policy rate', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', dayCount: 360, description: 'Target interest rate of the central bank.' },
+    { id: 'SYN_TBILL3M', name: '3-month bill yield', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', dayCount: 365, description: 'Short-term government bill yield.' },
+    { id: 'SYN_Y2', name: '2-year government yield', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
+    { id: 'SYN_Y10', name: '10-year government yield', category: 'Rates', units: 'percent', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
+    { id: 'SYN_CPI', name: 'Consumer price index', category: 'Inflation', units: 'index', frequency: 'monthly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', description: 'First release around the 15th of the following month; revised a month later.' },
+    { id: 'SYN_UNRATE', name: 'Unemployment rate', category: 'Labour market', units: 'percent', frequency: 'monthly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
+    { id: 'SYN_GDP', name: 'Real GDP growth, annualised', category: 'Growth', units: 'percent', frequency: 'quarterly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic', description: 'Advance estimate ~4 weeks after the quarter, revised twice.' },
+    { id: 'SYN_VOL', name: 'Market volatility index', category: 'Markets', units: 'index', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
+    { id: 'SYN_OIL', name: 'Crude oil price', category: 'Commodities', units: 'USD per barrel', frequency: 'daily', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
+    { id: 'SYN_SENT', name: 'Consumer sentiment', category: 'Sentiment', units: 'index', frequency: 'monthly', source: SRC, provenance: 'synthetic', vintageMode: 'synthetic' },
   ];
 
   const lastDate = dates[dates.length - 1];

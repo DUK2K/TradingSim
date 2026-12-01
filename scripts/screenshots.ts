@@ -3,7 +3,7 @@
  * UI on a temporary data directory with the synthetic market, sets up a game
  * with holdings, open orders and a few played weeks through the API, then
  * captures key screens at representative viewport sizes.
- * Usage: npm run build && node --import tsx scripts/screenshots.ts OUT_DIR [--only markets,portfolio] [--view easy|full]
+ * Usage: npm run build && node --import tsx scripts/screenshots.ts OUT_DIR [--only markets,portfolio] [--view easy|full] [--sizes 1440,390] [--scale 2]
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -22,6 +22,9 @@ const onlyArg = process.argv.indexOf('--only');
 const only = onlyArg > 0 ? process.argv[onlyArg + 1].split(',') : undefined;
 const viewArg = process.argv.indexOf('--view');
 const view = viewArg > 0 ? process.argv[viewArg + 1] : 'full';
+const arg = (name: string) => (process.argv.indexOf(name) > 0 ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const sizes = arg('--sizes')?.split(',');
+const scale = Number(arg('--scale') ?? 1);
 mkdirSync(out, { recursive: true });
 
 const VIEWPORTS: Array<[string, number, number]> = [
@@ -65,9 +68,19 @@ async function main() {
     ['portfolio', '/#/portfolio'],
     ['overview', '/#/dashboard'],
     ['review', '/#/review'],
+    ['asset', '/#/asset/SYN%3AMKT'],
+    ['news', '/#/news'],
+    ['economy', '/#/macro'],
+    ['journal', '/#/journal'],
+    ['performance', '/#/analytics'],
+    ['report', '/#/report'],
+    ['learn', '/#/learn'],
+    ['settings', '/#/settings'],
+    ['compare', '/#/compare'],
+    ['games', '/#/'],
   ].filter(([n]) => !only || only.includes(n));
-  for (const [vname, w, h] of VIEWPORTS) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  for (const [vname, w, h] of VIEWPORTS.filter(([n]) => !sizes || sizes.includes(n))) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
     const page = await ctx.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e: Error) => errors.push(e.message));

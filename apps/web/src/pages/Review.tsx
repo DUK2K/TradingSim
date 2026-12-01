@@ -29,7 +29,7 @@ export default function Review() {
         { key: 'a', label: 'Action', render: (f: any) => f.action },
         { key: 'q', label: easy ? 'Shares' : 'Qty', render: (f: any) => qty(f.quantity), num: true },
         { key: 'p', label: 'Price', render: (f: any) => price(f.price), num: true },
-        { key: 'c', label: 'Costs', render: (f: any) => money(Number(f.commission) + Number(f.fees) + Number(f.implicitCost)), num: true },
+        { key: 'c', label: 'Costs', render: (f: any) => money(f.totalCost), num: true },
         { key: 'r', label: 'How it filled', render: (f: any) => <span className="muted">{f.rule}</span> },
       ]} />
     </div>

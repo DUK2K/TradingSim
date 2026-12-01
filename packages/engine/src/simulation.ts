@@ -215,6 +215,8 @@ export interface OrderPreview {
   estimatedNotional: string;
   estimatedCommission: string;
   estimatedFees: string;
+  /** Commission plus fees: the explicit charges. */
+  estimatedCharges: string;
   estimatedImplicitCost: string;
   estimatedTotal: string;
   buyingPowerBefore: string;
@@ -1130,6 +1132,7 @@ export class Simulation {
       estimatedNotional: v.est.notional.toFixed(2),
       estimatedCommission: v.est.commission.toFixed(2),
       estimatedFees: v.est.fees.toFixed(2),
+      estimatedCharges: v.est.commission.plus(v.est.fees).toFixed(2),
       estimatedImplicitCost: v.est.implicit.toFixed(2),
       estimatedTotal: v.est.total.toFixed(2),
       buyingPowerBefore: v.bpBefore.toFixed(2),

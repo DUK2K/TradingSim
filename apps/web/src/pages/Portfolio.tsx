@@ -95,7 +95,7 @@ export default function Portfolio() {
               { key: 'q', label: 'Qty', render: (f: any) => qty(f.quantity), num: true },
               { key: 'p', label: 'Price', render: (f: any) => price(f.price), num: true },
               { key: 'v', label: 'Value', render: (f: any) => money(f.notional), num: true },
-              { key: 'c', label: 'Comm. + fees', render: (f: any) => money(Number(f.commission) + Number(f.fees)), num: true },
+              { key: 'c', label: 'Comm. + fees', render: (f: any) => money(f.charges), num: true },
               { key: 'i', label: <Term id="slippage">Spread/slip.</Term>, render: (f: any) => money(f.implicitCost), num: true },
               { key: 'r', label: 'Realised', render: (f: any) => (f.realizedPnl !== undefined && f.realizedPnl !== null ? <span className={cls(f.realizedPnl)}>{money(f.realizedPnl)}</span> : '—'), num: true },
               { key: 'st', label: 'Settles', render: (f: any) => fmtDate(f.settlementDate) },
@@ -161,7 +161,7 @@ function AccountCard({ a, analytics }: { a: any; analytics: any }) {
   const equity = Number(a.equity);
   const shown = useCountUp(equity, game!.id);
   const bench = analytics?.benchmarks?.find((b: any) => b.id === 'sp500' && b.available && b.series.length > 1);
-  const benchRet = bench ? bench.series[bench.series.length - 1].equity / bench.series[0].equity - 1 : null;
+  const benchRet: number | null = bench?.metrics?.totalReturn ?? null;
   const series = [
     { label: 'Your account', color: 'var(--series-1)', data: (analytics?.equity ?? []).map((x: any) => ({ time: x.date, value: x.equity })) },
     ...(bench ? [{ label: bench.label, color: 'var(--series-5)', width: 1, data: bench.series.map((x: any) => ({ time: x.date, value: x.equity })) }] : []),
@@ -181,7 +181,7 @@ function AccountCard({ a, analytics }: { a: any; analytics: any }) {
         <div><dt>Cash</dt><dd>{money(a.cash)}</dd><span className="small muted">{Number(a.marginLoan) > 0 ? `Borrowed ${money(a.marginLoan)}` : `Settled ${money(a.settledCash)}`}</span></div>
         <div><dt><Term id="buying-power">{easy ? 'Available to spend' : 'Buying power'}</Term></dt><dd>{money(a.buyingPower)}</dd>{Number(a.reserved) > 0 && <span className="small muted">{money(a.reserved)} held for waiting orders</span>}</div>
         <div><dt><Term id="unrealized">Unrealised gain</Term></dt><dd className={cls(a.unrealizedPnl)}>{signedMoney(a.unrealizedPnl)}</dd><span className="small muted">Realised {signedMoney(a.realizedPnl)}</span></div>
-        <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Income {money(Number(a.dividends) + Number(a.interest))}</span></div>
+        <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Income {money(a.income)}</span></div>
       </dl>
       {analytics ? (series[0].data.length > 1 ? <LineChart series={series} height={220} money /> : <p className="muted small">The chart starts after the first week is played.</p>) : <div className="skeleton" style={{ height: 220 }} />}
     </section>
@@ -195,7 +195,6 @@ function AccountCard({ a, analytics }: { a: any; analytics: any }) {
  */
 function AllocationCard({ a, analytics }: { a: any; analytics: any }) {
   const equity = Number(a.equity);
-  const long = Number(a.longValue) + Math.max(0, Number(a.optionValue));
   const short = Number(a.shortValue);
   const leveraged = short > 0 || Number(a.marginLoan) > 0 || (a.grossExposurePct ?? 0) > 1.0001;
   const COLOURS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)'];
@@ -205,12 +204,12 @@ function AllocationCard({ a, analytics }: { a: any; analytics: any }) {
   } else if (!leveraged) {
     const rows = (analytics?.allocation?.byAssetClass ?? []).filter((x: any) => Math.abs(x.value) > 0.005);
     const nonCash = rows.filter((x: any) => x.key !== 'Cash');
-    const segs = [...nonCash.map((x: any, i: number) => ({ label: x.key.replace('_', ' '), weight: x.weight, colour: COLOURS[i % COLOURS.length] })), ...rows.filter((x: any) => x.key === 'Cash').map((x: any) => ({ label: 'Cash', weight: x.weight, colour: 'var(--surface-3)' }))];
+    const segs = [...nonCash.map((x: any, i: number) => ({ label: x.key.replace('_', ' '), weight: x.weight, value: x.value, colour: COLOURS[i % COLOURS.length] })), ...rows.filter((x: any) => x.key === 'Cash').map((x: any) => ({ label: 'Cash', weight: x.weight, value: x.value, colour: 'var(--surface-3)' }))];
     body = (
       <>
-        <Gauge segs={segs.map((x) => ({ value: Math.max(0, x.weight), colour: x.colour }))} max={1} centre={pct(long / equity, 1, false)} caption="of your account is invested" />
+        <Gauge segs={segs.map((x) => ({ value: Math.max(0, x.weight), colour: x.colour }))} max={1} centre={pct(a.longPct, 1, false)} caption="of your account is invested" />
         <ul className="legendlist">
-          {segs.map((x) => <li key={x.label}><i style={{ background: x.colour }} /><span className="grow">{x.label === 'Cash' ? 'Cash' : x.label[0].toUpperCase() + x.label.slice(1)}</span><span className="tnum">{money(x.weight * equity)}</span><span className="tnum muted">{pct(x.weight, 1, false)}</span></li>)}
+          {segs.map((x) => <li key={x.label}><i style={{ background: x.colour }} /><span className="grow">{x.label === 'Cash' ? 'Cash' : x.label[0].toUpperCase() + x.label.slice(1)}</span><span className="tnum">{money(x.value)}</span><span className="tnum muted">{pct(x.weight, 1, false)}</span></li>)}
         </ul>
       </>
     );
@@ -219,10 +218,10 @@ function AllocationCard({ a, analytics }: { a: any; analytics: any }) {
     const max = Math.max(1, gross) * 1.1;
     body = (
       <>
-        <Gauge segs={[{ value: long / equity, colour: 'var(--series-1)' }, { value: short / equity, colour: 'var(--neg)' }]} max={max} mark={1} centre={pct(gross, 0, false)} caption="gross exposure (long plus short, of equity)" />
+        <Gauge segs={[{ value: a.longPct ?? 0, colour: 'var(--series-1)' }, { value: a.shortPct ?? 0, colour: 'var(--neg)' }]} max={max} mark={1} centre={pct(gross, 0, false)} caption="gross exposure (long plus short, of equity)" />
         <ul className="legendlist">
-          <li><i style={{ background: 'var(--series-1)' }} /><span className="grow">Long positions</span><span className="tnum">{money(long)}</span><span className="tnum muted">{pct(long / equity, 1, false)}</span></li>
-          <li><i style={{ background: 'var(--neg)' }} /><span className="grow">Short positions</span><span className="tnum">{money(-short)}</span><span className="tnum muted">{pct(short / equity, 1, false)}</span></li>
+          <li><i style={{ background: 'var(--series-1)' }} /><span className="grow">Long positions</span><span className="tnum">{money(a.longHoldings)}</span><span className="tnum muted">{pct(a.longPct, 1, false)}</span></li>
+          <li><i style={{ background: 'var(--neg)' }} /><span className="grow">Short positions</span><span className="tnum">{money(-short)}</span><span className="tnum muted">{pct(a.shortPct, 1, false)}</span></li>
           <li><i style={{ background: 'transparent', boxShadow: 'inset 0 0 0 1px var(--line-strong)' }} /><span className="grow">Net exposure</span><span className="tnum">{money(a.netExposure)}</span><span className="tnum muted">{pct(a.netExposurePct, 1, false)}</span></li>
           {Number(a.marginLoan) > 0 && <li><i style={{ background: 'var(--warn)' }} /><span className="grow">Borrowed (margin loan)</span><span className="tnum">{money(a.marginLoan)}</span><span /></li>}
         </ul>

@@ -535,7 +535,7 @@ function EstimatePanel(p: { pristine: boolean; est: Estimate; fresh: boolean; sh
     );
   }
   const q = Number(shown.quantity);
-  const costs = Number(shown.estimatedCommission) + Number(shown.estimatedFees);
+  const costs = Number(shown.estimatedCharges);
   const total = Number(shown.estimatedTotal);
   const before = Number(shown.buyingPowerBefore);
   const after = Number(shown.buyingPowerAfter);

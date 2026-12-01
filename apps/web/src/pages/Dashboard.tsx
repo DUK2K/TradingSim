@@ -1,14 +1,18 @@
-import { Fragment, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, enc, gameCmd } from '../api';
 import { AdvanceButton } from '../components/Advance';
 import { LineChart, Sparkline } from '../components/charts';
+import { Icon } from '../components/icons';
 import { Term } from '../components/Term';
-import { Badge, DataTable, ErrorBox, Figure, Figures, Loading, More, PageHead, Section, useAsync } from '../components/ui';
+import { Badge, CardHead, Change, DataTable, ErrorBox, IdBadge, Loading, More, PageHead, useAsync, WeekRing } from '../components/ui';
 import { useApp } from '../context';
-import { cls, fmtDate, money, pct, price, qty, signedMoney } from '../format';
+import { cls, fmtDate, fmtRange, money, pct, price, qty, signedMoney } from '../format';
+import { useCountUp } from '../hooks';
 
-/** Overview of the current week: where you stand, what you hold, what is waiting, and what happened. */
+const chg = (v: number | null | undefined, dp = 1) => (v === null || v === undefined ? '—' : pct(v, dp));
+
+/** Overview of the current week: where you stand, what you hold, what is waiting, and what happens next. */
 export default function Dashboard() {
   const { game, refreshKey, openTicket, canTrade, easy, refresh } = useApp();
   const nav = useNavigate();
@@ -18,12 +22,6 @@ export default function Dashboard() {
   if (st.error) return <ErrorBox error={st.error} onRetry={st.reload} />;
   const d = st.data;
   const a = d.account;
-  const gain = Number(a.equity) - Number(a.contributions);
-  const margin = a.accountType === 'margin';
-  const costsPaid = Number(a.commissions) + Number(a.fees) + Number(a.borrowFees) + Number(a.marginInterest);
-  const income = Number(a.dividends) + Number(a.interest);
-  const bench = d.benchmarks.filter((b: any) => b.available && b.equity);
-  const nextDay: string | undefined = d.nextWeek?.[0];
   const cancel = async (id: string) => {
     setCancelErr(undefined);
     try {
@@ -48,33 +46,47 @@ export default function Dashboard() {
 
   const alerts = (
     <>
-      {d.status !== 'active' && <div className="banner warn">This game has finished: {d.finishReason}. <a href="#/report">See your results.</a></div>}
+      {d.status !== 'active' && <div className="banner warn">This game has finished: {d.finishReason}. <Link to="/report">See your results.</Link></div>}
       {a.marginCall && <div className="banner error" role="alert"><b>Margin call.</b> Your equity is below the maintenance requirement ({money(a.maintenanceRequirement)}). Positions will be reduced at the next open unless you add equity or reduce positions.</div>}
       {game!.config.scenario && <p className="note"><b>Goal:</b> {game!.config.scenario.objective}</p>}
     </>
   );
 
+  const ident = (p: any, sub: string) => (
+    <span className="row tight" style={{ flexWrap: 'nowrap' }}>
+      <IdBadge symbol={p.symbol} small />
+      <span style={{ minWidth: 0 }}>
+        <b>{p.symbol}</b>
+        {p.provenance === 'model' && <> <Badge kind="model">model-priced</Badge></>}
+        <span className="sub clip">{sub}</span>
+      </span>
+    </span>
+  );
   const holdings = (
-    <div className="card flush">
+    <section className="card flush c8" aria-label={easy ? 'Your holdings' : 'Positions'}>
+      <CardHead icon={<Icon name="list" />} title={easy ? 'Your holdings' : 'Positions'}>
+        <span className="small muted">{d.positions.length} {d.positions.length === 1 ? 'holding' : 'holdings'}</span>
+        <Link to="/portfolio" className="small">{easy ? 'My portfolio' : 'Portfolio'}</Link>
+      </CardHead>
       <DataTable
         rows={d.positions}
         onRow={(p: any) => nav(`/asset/${enc(p.id)}`)}
         empty={
           <span>
             You don’t own anything yet.{' '}
-            {canTrade && <button className="link" onClick={() => openTicket({})}>Make your first trade</button>}
+            {canTrade && <button className="link" onClick={() => nav('/markets')}>Pick something on {easy ? 'Buy and sell' : 'Markets'}</button>}
           </span>
         }
         columns={
           easy
             ? [
-                { key: 's', label: 'Holding', render: (p: any) => <><b>{p.symbol}</b>{p.provenance === 'model' && <> <Badge kind="model">synthetic</Badge></>}<span className="sub clip">{p.side === 'short' ? 'Short ' : ''}{qty(Math.abs(Number(p.quantity)))} {p.option || p.future ? 'contracts' : 'shares'} · {p.name}</span></>, sort: (p: any) => p.symbol },
+                { key: 's', label: 'Holding', render: (p: any) => ident(p, `${p.side === 'short' ? 'Short ' : ''}${qty(Math.abs(Number(p.quantity)))} ${p.option || p.future ? 'contracts' : 'shares'} · ${p.name}`), sort: (p: any) => p.symbol },
                 { key: 'v', label: 'Value', render: (p: any) => money(p.marketValue), num: true, sort: (p: any) => Number(p.marketValue) },
                 { key: 'u', label: 'Gain or loss', render: (p: any) => <span className={cls(p.unrealizedPnl)}>{signedMoney(p.unrealizedPnl)}<span className="sub">{pct(p.unrealizedPct, 1)}</span></span>, num: true, sort: (p: any) => Number(p.unrealizedPnl) },
                 { key: 't', label: <span className="visually-hidden">Actions</span>, render: sellBtn },
               ]
             : [
-                { key: 's', label: 'Instrument', render: (p: any) => <><b>{p.symbol}</b>{p.provenance === 'model' && <> <Badge kind="model">synthetic</Badge></>}<span className="sub">{p.name}</span></>, sort: (p: any) => p.symbol },
+                { key: 's', label: 'Instrument', render: (p: any) => ident(p, p.name), sort: (p: any) => p.symbol },
                 { key: 'q', label: 'Quantity', render: (p: any) => `${p.side === 'short' ? '−' : ''}${qty(Math.abs(Number(p.quantity)))}`, num: true },
                 { key: 'c', label: 'Avg cost', render: (p: any) => price(p.averageCost), num: true },
                 { key: 'p', label: 'Price', render: (p: any) => <>{price(p.price)}{p.stale && <span className="warn" title="No trade on the latest day; last available close"> *</span>}</>, num: true },
@@ -86,95 +98,93 @@ export default function Dashboard() {
               ]
         }
       />
-    </div>
+    </section>
   );
 
   const waiting = (
-    <div className="plain">
-      <h3>
-        Waiting orders <a href="#/portfolio?tab=orders" className="small">All orders</a>
-      </h3>
+    <section className="card c4" aria-label="Waiting orders">
+      <CardHead icon={<Icon name="clock" />} title="Waiting orders">
+        <Link to="/portfolio?tab=orders" className="small">All orders</Link>
+      </CardHead>
       {cancelErr && <p className="field-msg error">{cancelErr}</p>}
       {d.openOrders.length === 0 ? (
-        <p className="muted">No orders waiting.</p>
+        <p className="muted small">No orders waiting. Orders you place are checked when you play the next week.</p>
       ) : (
-        <div className="list">
+        <div className="txlist">
           {d.openOrders.map((o: any) => (
-            <div className="item" key={o.id}>
-              <div className="grow">
-                <b>{o.symbol}</b> <span className="muted">{o.description}</span>
-                <div className="small muted">Waiting · can execute from {fmtDate(o.activeFrom)}</div>
-              </div>
-              {canTrade && <button className="small" onClick={() => cancel(o.id)} aria-label={`Cancel order ${o.id} for ${o.symbol}`}>Cancel</button>}
+            <div className="tx" key={o.id}>
+              <IdBadge symbol={o.symbol} small />
+              <span className="grow" style={{ minWidth: 0 }}>
+                {o.description[0].toUpperCase() + o.description.slice(1)}
+                <small>Can execute from {fmtDate(o.activeFrom)}</small>
+              </span>
+              {canTrade && o.source === 'player' && <button className="small danger" onClick={() => cancel(o.id)} aria-label={`Cancel order ${o.id} for ${o.symbol}`}>Cancel</button>}
             </div>
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 
-  const news = (
-    <div className="plain">
-      <h3>
-        News <a href="#/news" className="small">All news</a>
-      </h3>
+  const news = (span: string) => (
+    <section className={`card ${span}`} aria-label="News">
+      <CardHead icon={<Icon name="news" />} title="News">
+        <Link to="/news" className="small">All news</Link>
+      </CardHead>
       {d.news.length === 0 ? (
-        <p className="muted">No news items for these days. Prices can move without a headline.</p>
+        <p className="muted small">No news items for these days. Prices can move without a headline.</p>
       ) : (
-        d.news.slice(0, easy ? 4 : 8).map((n: any) => (
-          <div key={n.id} className="news-item">
-            <div className="meta"><span>{fmtDate(n.availableDate)}</span><Badge kind={n.provenance} /></div>
-            <h4>{n.title}</h4>
-          </div>
-        ))
-      )}
-    </div>
-  );
-
-  const chart = (
-    <div className="plain">
-      <h3>
-        Portfolio value <a href="#/analytics" className="small">Performance</a>
-      </h3>
-      {d.equitySeries.length > 1 ? (
-        <LineChart height={easy ? 200 : 240} series={[{ label: 'Your account', color: 'var(--accent)', data: d.equitySeries.map((x: any) => ({ time: x.date, value: x.equity })) }]} />
-      ) : (
-        <p className="muted">The chart starts after your first week.</p>
-      )}
-      {bench.length > 0 && (
-        <>
-          <h4 style={{ marginTop: 14 }}><Term id="benchmark">Benchmarks</Term> <span className="note" style={{ fontWeight: 400 }}>same start, same costs</span></h4>
-          <dl className="kv-list" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto', fontSize: 13.5 }}>
-            {bench.map((b: any) => <Fragment key={b.id}><dt>{b.label}</dt><dd>{money(b.equity, 0)}</dd></Fragment>)}
-          </dl>
-        </>
-      )}
-    </div>
-  );
-
-  const market = (
-    <div className="plain">
-      <h3>
-        Market this week <a href="#/markets" className="small">{easy ? 'Buy and sell' : 'All markets'}</a>
-      </h3>
-      <table>
-        <tbody>
-          {d.market.slice(0, easy ? 4 : 99).map((m: any) => (
-            <tr key={m.id} className="clickable" onClick={() => nav(`/asset/${enc(m.id)}`)}>
-              <td><b>{m.symbol}</b><span className="sub" style={{ maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.name}</span></td>
-              {!easy && <td><Sparkline values={m.spark} /></td>}
-              <td className="num">{price(m.price)}<span className={`sub ${cls(m.change1w)}`}>{pct(m.change1w, 1)}{easy ? ' this week' : ''}</span></td>
-            </tr>
+        <ul className="headlines">
+          {d.news.slice(0, easy ? 4 : 5).map((n: any) => (
+            <li key={n.id}>
+              <span className="meta"><span>{fmtDate(n.availableDate)}</span><Badge kind={n.provenance} /></span>
+              <span className="t">{n.title}</span>
+            </li>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </ul>
+      )}
+    </section>
+  );
+
+  const upcoming = (span: string) => (
+    <section className={`card ${span}`} aria-label="Scheduled events">
+      <CardHead icon={<Icon name="cal" />} title="Scheduled events" />
+      {d.upcoming.length === 0 ? (
+        <p className="muted small">Nothing scheduled in the next three weeks.</p>
+      ) : (
+        <ul className="events" style={{ marginTop: 0 }}>
+          {d.upcoming.slice(0, 6).map((u: any, i: number) => (
+            <li key={i}><span className="d">{fmtDate(u.date)}</span><span className="grow">{u.title}</span></li>
+          ))}
+        </ul>
+      )}
+      <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>Only events announced in advance are listed.</p>
+    </section>
+  );
+
+  const market = (span: string, rows: number) => (
+    <section className={`card ${span}`} aria-label="Market this week">
+      <CardHead icon={<Icon name="chart" />} title="Market this week">
+        <Link to="/markets" className="small">{easy ? 'Buy and sell' : 'All markets'}</Link>
+      </CardHead>
+      <div className="col" style={{ gap: 2 }}>
+        {d.market.slice(0, rows).map((m: any) => (
+          <button key={m.id} type="button" className="irow" onClick={() => nav(`/asset/${enc(m.id)}`)}>
+            <IdBadge symbol={m.symbol} />
+            <span className="nm"><b>{m.symbol}</b><span>{m.name}</span></span>
+            <Sparkline values={m.spark ?? []} width={72} height={28} />
+            <span className="px"><b>{price(m.price)}</b><Change value={m.change1w} text={chg(m.change1w)} /></span>
+          </button>
+        ))}
+      </div>
+      <p className="small muted" style={{ marginTop: 8, marginBottom: 0 }}>Change over the last played week.</p>
+    </section>
   );
 
   const head = (
     <PageHead
-      title={`Week ${d.weekIndex}${d.durationWeeks ? ` of ${d.durationWeeks}` : ''}`}
-      sub={<><span className="game-name">{game!.title}</span> · {fmtDate(d.decisionDate, { weekday: true })}, after the market closed.{canTrade ? ` Orders placed now execute on the next trading day${nextDay ? ` (${fmtDate(nextDay)})` : ''}.` : ''}</>}
+      title="Overview"
+      sub={<><span className="game-name">{game!.title}</span> · prices to the close of {fmtDate(d.decisionDate, { weekday: true })}</>}
     />
   );
 
@@ -183,102 +193,173 @@ export default function Dashboard() {
       <div>
         {head}
         {alerts}
-        <Figures label="Your account">
-          <Figure hero label="Portfolio value" value={money(a.equity)} sub={<span className={cls(gain)}>{signedMoney(gain)} ({pct(a.totalReturn)}) since you started</span>} />
-          <Figure label={<Term id="buying-power">Available to spend</Term>} value={money(a.buyingPower)} sub={Number(a.reserved) > 0 ? `${money(a.reserved)} held for waiting orders` : margin ? 'Includes what you can borrow' : 'Cash you can invest'} />
-          <Figure label="Invested" value={money(a.longValue)} sub={`${d.positions.length} ${d.positions.length === 1 ? 'holding' : 'holdings'}${Number(a.shortValue) > 0 ? ` · short ${money(a.shortValue)}` : ''}`} />
-          {margin && Number(a.marginLoan) > 0 && <Figure label={<Term id="margin">Borrowed</Term>} value={money(a.marginLoan)} sub={`Must keep ${money(a.maintenanceRequirement)} in equity`} />}
-        </Figures>
-        <div className="split" style={{ marginTop: 28 }}>
-          <div className="col" style={{ gap: 28, minWidth: 0 }}>
-            <div>
-              <h2>Your holdings</h2>
-              {holdings}
-            </div>
-            {waiting}
-          </div>
-          <div className="col" style={{ gap: 28, minWidth: 0 }}>
-            {canTrade && (
-              <div className="card">
-                <h3>Next step</h3>
-                <p className="small" style={{ marginBottom: 12 }}>
-                  When you’re done for this week, move on. Waiting orders execute on the next trading day{nextDay ? ` (${fmtDate(nextDay)})` : ''}, then you’ll see a review of the week.
-                </p>
-                <AdvanceButton />
+        <div className="bento enter">
+          <AccountCard d={d} />
+          <NextStep d={d} />
+          {holdings}
+          {waiting}
+          {news('c6')}
+          {upcoming('c6')}
+          <section className="card c12" aria-label="More details">
+            <More label="Show details: chart, market and costs">
+              <div className="grid g2" style={{ gap: 28, marginTop: 8 }}>
+                <div>
+                  <h3>Portfolio value over time</h3>
+                  {d.equitySeries.length > 1 ? <LineChart height={200} money series={[{ label: 'Your account', color: 'var(--series-1)', data: d.equitySeries.map((x: any) => ({ time: x.date, value: x.equity })) }]} /> : <p className="muted small">The chart starts after your first week.</p>}
+                </div>
+                <div>
+                  <dl className="kv-list">
+                    <dt>Cash</dt><dd>{money(a.cash)}</dd>
+                    <dt>Dividends and interest received</dt><dd>{money(a.income)}</dd>
+                    <dt>Trading costs and charges paid</dt><dd>{money(a.costsPaid)}</dd>
+                  </dl>
+                  <h3 style={{ marginTop: 18 }}>Market this week</h3>
+                  <table><tbody>{d.market.slice(0, 5).map((m: any) => <tr key={m.id}><td><b>{m.symbol}</b><span className="sub clip">{m.name}</span></td><td className="num">{price(m.price)}<span className={`sub ${cls(m.change1w)}`}>{pct(m.change1w, 1)} this week</span></td></tr>)}</tbody></table>
+                </div>
               </div>
-            )}
-            {news}
-          </div>
+            </More>
+          </section>
         </div>
-        <Section>
-          <More label="Show details: chart, market, upcoming events, costs and activity">
-            <div className="grid g2" style={{ gap: 28 }}>
-              {chart}
-              {market}
-              <dl className="kv-list">
-                <dt>Cash</dt><dd>{money(a.cash)}</dd>
-                <dt>Dividends and interest received</dt><dd>{money(income)}</dd>
-                <dt>Trading costs and charges paid</dt><dd>{money(costsPaid)}</dd>
-              </dl>
-              <Upcoming items={d.upcoming} />
-            </div>
-          </More>
-        </Section>
       </div>
     );
   }
 
+  const bench = d.benchmarks.filter((b: any) => b.available && b.equity !== null);
   return (
     <div>
       {head}
       {alerts}
-      <Figures label="Your account">
-        <Figure label={<Term id="equity">Portfolio value</Term>} value={money(a.equity)} sub={<span className={cls(gain)}>{signedMoney(gain)} · {pct(a.totalReturn)}</span>} />
-        <Figure label="Cash" value={money(a.cash)} sub={`Settled ${money(a.settledCash)}`} />
-        <Figure label={<Term id="buying-power">Buying power</Term>} value={money(a.buyingPower)} sub={Number(a.reserved) > 0 ? `${money(a.reserved)} reserved` : margin ? 'Margin account' : 'Cash account'} />
-        <Figure label="Invested" value={money(a.longValue)} sub={Number(a.shortValue) > 0 ? `Short ${money(a.shortValue)}` : `${d.positions.length} positions`} />
-        <Figure label={<Term id="leverage">Gross leverage</Term>} value={`${Number(a.leverage ?? 0).toFixed(2)}×`} sub={margin ? `Maintenance ${money(a.maintenanceRequirement)}` : 'No borrowing'} />
-        <Figure label="Income · costs" value={<span className={income > 0 ? 'pos' : ''}>{signedMoney(income)}</span>} sub={`Costs ${money(costsPaid)}`} />
-      </Figures>
-      <div className="grid g3" style={{ marginTop: 28, gap: 28 }}>
-        <div className="span2">{chart}</div>
-        {market}
-      </div>
-      <Section title="Positions" actions={<a href="#/portfolio" className="small">Portfolio</a>}>
+      <div className="bento enter">
+        <AccountCard d={d} />
+        <NextStep d={d} />
         {holdings}
-      </Section>
-      <div className="grid g3 section" style={{ gap: 28 }}>
+        {market('c4', 6)}
         {waiting}
-        <Upcoming items={d.upcoming} />
-        {news}
-      </div>
-      <div className="grid g2 section" style={{ gap: 28 }}>
-        <div className="plain">
-          <h3>Weekly movers (stocks)</h3>
-          <div className="grid g2">
-            <table><tbody>{d.movers.gainers.map((m: any) => <tr key={m.id}><td><a href={`#/asset/${enc(m.id)}`}>{m.symbol}</a></td><td className="num pos">{pct(m.change1w, 1)}</td></tr>)}</tbody></table>
-            <table><tbody>{d.movers.losers.map((m: any) => <tr key={m.id}><td><a href={`#/asset/${enc(m.id)}`}>{m.symbol}</a></td><td className="num neg">{pct(m.change1w, 1)}</td></tr>)}</tbody></table>
-          </div>
-        </div>
-        <div className="plain">
-          <h3>Recent activity</h3>
-          {d.lastEvents.length === 0 ? <p className="muted">No activity yet.</p> : (
-            <table><tbody>{d.lastEvents.slice(0, 8).map((e: any, i: number) => <tr key={i}><td className="nowrap muted">{fmtDate(e.date)}</td><td>{e.message}</td></tr>)}</tbody></table>
+        {upcoming('c4')}
+        {news('c4')}
+        <section className="card c4" aria-label="Benchmarks">
+          <CardHead icon={<Icon name="target" />} title={<Term id="benchmark">Benchmarks</Term>}>
+            <Link to="/analytics" className="small">Performance</Link>
+          </CardHead>
+          <p className="small muted" style={{ marginTop: 0 }}>Same start, same costs, run by the same engine.</p>
+          {bench.length === 0 ? <p className="muted small">No benchmark is available for this dataset.</p> : (
+            <ul className="legendlist">
+              <li><i style={{ background: 'var(--series-1)' }} /><span className="grow"><b>Your account</b></span><span className="tnum">{money(a.equity, 0)}</span><span className={`tnum ${cls(a.totalReturn)}`}>{chg(a.totalReturn)}</span></li>
+              {bench.map((b: any) => <li key={b.id}><i style={{ background: 'var(--series-5)' }} /><span className="grow">{b.label}</span><span className="tnum">{money(b.equity, 0)}</span><span className={`tnum ${cls(b.totalReturn)}`}>{chg(b.totalReturn)}</span></li>)}
+            </ul>
           )}
-        </div>
+        </section>
+        <section className="card c4" aria-label="Weekly movers">
+          <CardHead icon={<Icon name="movers" />} title="Weekly movers (stocks)" />
+          {d.movers.gainers.length === 0 ? <p className="muted small">Not enough trading history yet.</p> : (
+            <div className="grid g2" style={{ gap: 12 }}>
+              {[d.movers.gainers, d.movers.losers].map((list: any[], k: number) => (
+                <ul key={k} className="mini-list" aria-label={k === 0 ? 'Largest gains' : 'Largest losses'}>
+                  {list.map((m: any) => <li key={m.id}><Link to={`/asset/${enc(m.id)}`}>{m.symbol}</Link><span className={`tnum ${cls(m.change1w)}`}>{pct(m.change1w, 1)}</span></li>)}
+                </ul>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="card c4" aria-label="Recent activity">
+          <CardHead icon={<Icon name="swap" />} title="Recent activity" />
+          {d.lastEvents.length === 0 ? <p className="muted small">No activity yet.</p> : (
+            <ul className="events" style={{ marginTop: 0 }}>
+              {d.lastEvents.slice(0, 6).map((e: any, i: number) => <li key={i}><span className="d">{fmtDate(e.date)}</span><span className="grow">{e.message}</span></li>)}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );
 }
 
-function Upcoming({ items }: { items: any[] }) {
+/** Account value with its change since the start; the essentials underneath. */
+function AccountCard({ d }: { d: any }) {
+  const { game, easy } = useApp();
+  const a = d.account;
+  const margin = a.accountType === 'margin';
+  const shown = useCountUp(Number(a.equity), game!.id);
   return (
-    <div className="plain">
-      <h3>Scheduled events</h3>
-      {items.length === 0 ? <p className="muted">Nothing scheduled in the next three weeks.</p> : (
-        <table><tbody>{items.map((u: any, i: number) => <tr key={i}><td className="nowrap muted">{fmtDate(u.date)}</td><td>{u.title}</td></tr>)}</tbody></table>
-      )}
-      <p className="note">Only events announced in advance are listed.</p>
-    </div>
+    <section className="card glow c8" aria-label="Portfolio value">
+      <CardHead icon={<Icon name="wallet" />} title={<Term id="equity">Portfolio value</Term>}>
+        {!easy && <Link to="/portfolio" className="small">Portfolio</Link>}
+      </CardHead>
+      <div className="price-row" style={{ marginTop: 0 }}>
+        <span className="bignum"><span className="cur">$</span>{shown.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        <Change value={a.totalReturn} text={chg(a.totalReturn, 2)} />
+        <span className="small muted"><span className={cls(a.gain)}>{signedMoney(a.gain)}</span> since you started with {money(a.contributions, 0)}</span>
+      </div>
+      <dl className="substats">
+        {easy ? (
+          <>
+            <div><dt><Term id="buying-power">Available to spend</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{Number(a.reserved) > 0 ? `${money(a.reserved)} held for waiting orders` : margin ? 'Includes what you can borrow' : 'Cash you can invest'}</span></div>
+            <div><dt>Invested</dt><dd>{money(a.longValue)}</dd><span className="small muted">{d.positions.length} {d.positions.length === 1 ? 'holding' : 'holdings'}{Number(a.shortValue) > 0 ? ` · short ${money(a.shortValue)}` : ''}</span></div>
+            {margin && Number(a.marginLoan) > 0 ? (
+              <div><dt><Term id="margin">Borrowed</Term></dt><dd>{money(a.marginLoan)}</dd><span className="small muted">Keep {money(a.maintenanceRequirement)} in equity</span></div>
+            ) : (
+              <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Income {money(a.income)}</span></div>
+            )}
+          </>
+        ) : (
+          <>
+            <div><dt>Cash</dt><dd>{money(a.cash)}</dd><span className="small muted">Settled {money(a.settledCash)}</span></div>
+            <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{Number(a.reserved) > 0 ? `${money(a.reserved)} reserved` : margin ? 'Margin account' : 'Cash account'}</span></div>
+            <div><dt>Invested</dt><dd>{money(a.longValue)}</dd><span className="small muted">{Number(a.shortValue) > 0 ? `Short ${money(a.shortValue)}` : `${d.positions.length} positions`}</span></div>
+            <div><dt><Term id="leverage">Gross leverage</Term></dt><dd>{Number(a.leverage ?? 0).toFixed(2)}×</dd><span className="small muted">{margin ? `Maintenance ${money(a.maintenanceRequirement)}` : 'No borrowing'}</span></div>
+            <div><dt>Income</dt><dd className={cls(a.income)}>{signedMoney(a.income)}</dd><span className="small muted">Dividends and interest</span></div>
+            <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Commissions, fees, interest</span></div>
+          </>
+        )}
+      </dl>
+      {!easy && (d.equitySeries.length > 1 ? (
+        <LineChart height={190} money series={[{ label: 'Your account', color: 'var(--series-1)', data: d.equitySeries.map((x: any) => ({ time: x.date, value: x.equity })) }]} />
+      ) : (
+        <p className="muted small">The chart starts after your first week.</p>
+      ))}
+    </section>
+  );
+}
+
+/** What happens next: the week to play, when waiting orders are checked, and the Play button. */
+function NextStep({ d }: { d: any }) {
+  const { game, canTrade } = useApp();
+  const played = d.weekIndex;
+  const total = d.durationWeeks;
+  const next: string[] = d.nextWeek ?? [];
+  const orders = d.openOrders.length;
+  return (
+    <section className="card c4" aria-label="Next step">
+      <CardHead icon={<Icon name="play" />} title="Next step">
+        {played > 0 && <Link to="/review" className="small">Last week’s review</Link>}
+      </CardHead>
+      <div className="row" style={{ gap: 16, flexWrap: 'nowrap', alignItems: 'center' }}>
+        <WeekRing played={played} total={total} active={d.status === 'active'} />
+        <div style={{ minWidth: 0 }}>
+          {d.status !== 'active' ? (
+            <>
+              <b>The game has finished.</b>
+              <p className="small muted" style={{ margin: '4px 0 0' }}>{d.finishReason}</p>
+            </>
+          ) : (
+            <>
+              <b>Week {played + 1}{total ? ` of ${total}` : ''}{next.length ? `: ${fmtRange(next[0], next[next.length - 1])}` : ''}</b>
+              <p className="small muted" style={{ margin: '4px 0 0' }}>
+                {orders === 0 ? 'No orders waiting.' : `${orders} ${orders === 1 ? 'order is' : 'orders are'} waiting.`} Waiting orders are checked from the first trading day{next.length ? ` (${fmtDate(next[0])})` : ''}; prices for the week stay unknown until you play it.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="row" style={{ marginTop: 16 }}>
+        {d.status !== 'active' ? (
+          <Link className="btn primary" to="/report">See your results</Link>
+        ) : canTrade ? (
+          <AdvanceButton />
+        ) : (
+          <p className="small muted" style={{ margin: 0 }}>{game!.imported ? 'This imported game is read-only.' : 'This game cannot be played further.'}</p>
+        )}
+      </div>
+    </section>
   );
 }

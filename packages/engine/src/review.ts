@@ -6,6 +6,7 @@ import { instrumentAttribution } from './analytics.js';
 import type { BenchmarkResult } from './benchmarks.js';
 import { addDays, weekStart, type ISODate } from './dates.js';
 import type { Prediction } from './journal.js';
+import { D } from './decimal.js';
 import { ACCT } from './ledger.js';
 import type { Simulation, WeekRecord } from './simulation.js';
 import type { CalendarEvent, Fill, NewsEvent, Order, SimEvent } from './types.js';
@@ -25,7 +26,8 @@ export interface WeeklyReview {
   market: Array<{ instrumentId: string; symbol: string; name: string; changePct: number }>;
   contributors: Array<{ instrumentId: string; symbol: string; pnl: number }>;
   detractors: Array<{ instrumentId: string; symbol: string; pnl: number }>;
-  fills: Array<Fill & { symbol: string }>;
+  /** charges = commission + fees; totalCost adds the implicit cost (spread and slippage). */
+  fills: Array<Fill & { symbol: string; charges: string; totalCost: string }>;
   unexecuted: Array<{ orderId: string; symbol: string; status: string; reason: string }>;
   working: Array<{ orderId: string; symbol: string; detail: string }>;
   costs: { commissions: number; fees: number; implicit: number };
@@ -70,7 +72,12 @@ export function buildWeeklyReview(
   const endEquity = Number(week.endEquity);
   const events = st.events.slice(week.eventRange[0], week.eventRange[1]);
   const lookup = (id: string) => sim.instrument(id, view);
-  const fills = st.fills.slice(week.fillRange[0], week.fillRange[1]).map((f) => ({ ...f, symbol: lookup(f.instrumentId)?.symbol ?? f.instrumentId }));
+  const fills = st.fills.slice(week.fillRange[0], week.fillRange[1]).map((f) => ({
+    ...f,
+    symbol: lookup(f.instrumentId)?.symbol ?? f.instrumentId,
+    charges: D(f.commission).plus(f.fees).toFixed(2),
+    totalCost: D(f.commission).plus(f.fees).plus(f.implicitCost).toFixed(2),
+  }));
 
   const market = marketIds
     .map((id) => {

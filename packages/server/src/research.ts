@@ -129,7 +129,13 @@ export function orderView(sim: Simulation, o: Simulation['state']['orders'][numb
 }
 
 export function fillView(sim: Simulation, f: Simulation['state']['fills'][number]) {
-  return { ...f, symbol: sim.instrument(f.instrumentId)?.symbol ?? f.instrumentId, name: sim.instrument(f.instrumentId)?.name ?? '' };
+  return {
+    ...f,
+    symbol: sim.instrument(f.instrumentId)?.symbol ?? f.instrumentId,
+    name: sim.instrument(f.instrumentId)?.name ?? '',
+    charges: D(f.commission).plus(f.fees).toFixed(2),
+    totalCost: D(f.commission).plus(f.fees).plus(f.implicitCost).toFixed(2),
+  };
 }
 
 /** Unrealised gain or loss over all open positions (futures settle daily into cash, so they add nothing here). */
@@ -181,10 +187,16 @@ export function accountView(sim: Simulation) {
     marginInterest: balance(L, ACCT.marginInterest).toFixed(2),
     futuresPnl: balance(L, ACCT.futuresPnl).negated().toFixed(2),
     // Totals the Portfolio page shows, computed here so the interface never derives financial figures itself.
+    income: balance(L, ACCT.dividends).plus(balance(L, ACCT.interest)).negated().toFixed(2),
+    gain: a.equity.minus(contributions).toFixed(2),
     costsPaid: balance(L, ACCT.commissions).plus(balance(L, ACCT.fees)).plus(balance(L, ACCT.borrow)).plus(balance(L, ACCT.marginInterest)).toFixed(2),
     unrealizedPnl: unrealizedTotal(sim).toFixed(2),
     grossExposurePct: a.equity.gt(0) ? r4(a.grossExposure.div(a.equity).toNumber()) : null,
     netExposurePct: a.equity.gt(0) ? r4(a.netExposure.div(a.equity).toNumber()) : null,
+    // Long holdings (options at their value when positive) and short positions, also as shares of equity.
+    longHoldings: a.longValue.plus(a.optionValue.gt(0) ? a.optionValue : ZERO).toFixed(2),
+    longPct: a.equity.gt(0) ? r4(a.longValue.plus(a.optionValue.gt(0) ? a.optionValue : ZERO).div(a.equity).toNumber()) : null,
+    shortPct: a.equity.gt(0) ? r4(a.shortValue.div(a.equity).toNumber()) : null,
     accountType: sim.config.accountType,
   };
 }
@@ -209,7 +221,14 @@ export function dashboard(sim: Simulation, bench: BenchmarkRunner, md: MarketDat
   const d = sim.state.decisionDate;
   const daily = sim.state.daily;
   const equitySeries = daily.map((x) => ({ date: x.date, equity: Number(x.equity) }));
-  const benchLatest = bench.results().map((b) => ({ id: b.spec.id, label: b.spec.label, available: b.available, reason: b.reason ?? null, equity: b.daily.length ? Number(b.daily[b.daily.length - 1].equity) : null }));
+  const benchLatest = bench.results().map((b) => ({
+    id: b.spec.id,
+    label: b.spec.label,
+    available: b.available,
+    reason: b.reason ?? null,
+    equity: b.daily.length ? Number(b.daily[b.daily.length - 1].equity) : null,
+    totalReturn: b.daily.length > 1 && Number(b.daily[0].equity) > 0 ? r4(Number(b.daily[b.daily.length - 1].equity) / Number(b.daily[0].equity) - 1) : null,
+  }));
   // Market movers among visible stocks over the last week.
   const movers = view
     .instruments()

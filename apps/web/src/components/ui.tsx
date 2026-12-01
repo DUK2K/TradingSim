@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../context';
 import { provenanceLabel } from '../format';
+import { Icon, type IconName } from './icons';
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | undefined; error: Error | undefined; loading: boolean; reload: () => void } {
   const [state, setState] = useState<{ data?: T; error?: Error; loading: boolean }>({ loading: true });
@@ -23,14 +24,14 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | 
   return { data: state.data, error: state.error, loading: state.loading, reload };
 }
 
-export function Card({ title, actions, children, className = '', flush }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
+/** A rounded card; its heading carries an optional round icon and controls on the right. */
+export function Card({ title, icon, actions, children, className = '', flush, id }: { title?: ReactNode; icon?: IconName; actions?: ReactNode; children: ReactNode; className?: string; flush?: boolean; id?: string }) {
   return (
-    <section className={`card ${flush ? 'flush' : ''} ${className}`}>
+    <section className={`card ${flush ? 'flush' : ''} ${className}`} id={id} aria-label={typeof title === 'string' ? title : undefined}>
       {(title || actions) && (
-        <h3>
-          <span>{title}</span>
-          {actions && <span className="row">{actions}</span>}
-        </h3>
+        <CardHead icon={icon ? <Icon name={icon} /> : undefined} title={title}>
+          {actions}
+        </CardHead>
       )}
       {children}
     </section>
@@ -195,6 +196,21 @@ export const CloseIcon = () => (
     <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
 );
+
+/** Progress ring: the week to play next (or the last week, once finished) out of the game's length. */
+export function WeekRing({ played, total, active }: { played: number; total: number | null | undefined; active: boolean }) {
+  const R = 38;
+  const C = 2 * Math.PI * R;
+  return (
+    <div className="bigring">
+      <svg className="ring" width="88" height="88" viewBox="0 0 88 88" role="img" aria-label={total ? `${played} of ${total} weeks played` : `${played} weeks played`}>
+        <circle className="track" cx="44" cy="44" r={R} style={{ strokeWidth: 7 }} />
+        {total ? <circle className="fill" cx="44" cy="44" r={R} style={{ strokeWidth: 7 }} strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(1, played / total))} transform="rotate(-90 44 44)" /> : null}
+      </svg>
+      <span className="c" aria-hidden><b>{active ? played + 1 : played}</b><small>{total ? `of ${total}` : 'weeks'}</small></span>
+    </div>
+  );
+}
 
 /** Card heading with a round icon, a title and optional controls on the right. */
 export function CardHead({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {

@@ -5,7 +5,7 @@ import { AdvanceButton } from '../components/Advance';
 import { Heatmap, PriceChart, Sparkline, type IndicatorSet, type PriceLineSpec } from '../components/charts';
 import { OrderTicket } from '../components/OrderTicket';
 import { Term } from '../components/Term';
-import { Badge, CardHead, Change, DataTable, ErrorBox, IdBadge, Loading, More, Seg, useAsync } from '../components/ui';
+import { Badge, CardHead, Change, DataTable, ErrorBox, IdBadge, Loading, More, Seg, useAsync, WeekRing } from '../components/ui';
 import { useApp } from '../context';
 import { compactMoney, fmtDate, kindLabel, n, pct, price } from '../format';
 import { useMedia, useCountUp } from '../hooks';
@@ -282,8 +282,6 @@ function NextWeekCard({ state }: { state: any }) {
   const reviews = useAsync<any[]>(() => api.get(`/api/games/${game!.id}/reviews`), [game!.id, refreshKey]);
   const played = game!.weekIndex;
   const total = game!.durationWeeks;
-  const R = 38;
-  const C = 2 * Math.PI * R;
   const events = (cal.data ?? []).filter((e) => next.length && e.date >= next[0] && e.date <= next[next.length - 1]).slice(0, 4);
   const waiting = (state?.openOrders ?? []).length;
   const weeks: any[] = reviews.data ?? [];
@@ -296,13 +294,7 @@ function NextWeekCard({ state }: { state: any }) {
         <span className="badge status-working">{waiting} {waiting === 1 ? 'order' : 'orders'} waiting</span>
       </CardHead>
       <div className="row" style={{ flexWrap: 'nowrap', gap: 16 }}>
-        <div className="bigring">
-          <svg className="ring" width="88" height="88" viewBox="0 0 88 88" role="img" aria-label={total ? `${played} of ${total} weeks played` : `${played} weeks played`}>
-            <circle className="track" cx="44" cy="44" r={R} style={{ strokeWidth: 7 }} />
-            {total ? <circle className="fill" cx="44" cy="44" r={R} style={{ strokeWidth: 7 }} strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(1, played / total))} transform="rotate(-90 44 44)" /> : null}
-          </svg>
-          <span className="c"><b>{game!.status === 'active' ? played + 1 : played}</b><small>{total ? `of ${total}` : 'weeks'}</small></span>
-        </div>
+        <WeekRing played={played} total={total} active={game!.status === 'active'} />
         <div style={{ minWidth: 0 }}>
           <h3 style={{ margin: 0 }}>{game!.status !== 'active' ? 'The game has finished' : next.length ? `Week of ${fmtDate(next[0])}` : 'Next week'}</h3>
           <p className="small muted" style={{ margin: '4px 0 0' }}>
