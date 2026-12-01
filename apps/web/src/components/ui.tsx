@@ -252,7 +252,47 @@ export function Change({ value, text }: { value: number | null | undefined; text
   );
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Keeps keyboard focus inside a dialog while it is open: focus moves in when it opens,
+ * Tab and Shift+Tab cycle through its controls, and focus returns to where it was when it closes.
+ */
+function useFocusTrap<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const before = document.activeElement as HTMLElement | null;
+    if (!el.contains(document.activeElement)) (el.querySelector<HTMLElement>('[autofocus]') ?? el.querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !el.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (before && document.contains(before)) before.focus();
+    };
+  }, []);
+  return ref;
+}
+
+let dialogSeq = 0;
+
 export function Modal({ title, onClose, children, wide, narrow }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; narrow?: boolean }) {
+  const ref = useFocusTrap<HTMLDivElement>();
+  const [titleId] = useState(() => `dialog-title-${++dialogSeq}`);
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', h);
@@ -261,9 +301,9 @@ export function Modal({ title, onClose, children, wide, narrow }: { title: React
   return (
     <>
       <div className="overlay" onClick={onClose} />
-      <div className={`modal ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" style={wide ? { width: 'min(1000px, 96vw)' } : undefined}>
+      <div ref={ref} tabIndex={-1} className={`modal ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} style={wide ? { width: 'min(1000px, 96vw)' } : undefined}>
         <header>
-          <h2 style={{ margin: 0 }}>{title}</h2>
+          <h2 id={titleId} style={{ margin: 0 }}>{title}</h2>
           <button className="ghost icon-btn" onClick={onClose} aria-label="Close">
             <CloseIcon />
           </button>
@@ -275,12 +315,19 @@ export function Modal({ title, onClose, children, wide, narrow }: { title: React
 }
 
 export function Drawer({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
+  const ref = useFocusTrap<HTMLElement>();
+  const [titleId] = useState(() => `dialog-title-${++dialogSeq}`);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
   return (
     <>
       <div className="overlay" onClick={onClose} />
-      <aside className="drawer" role="dialog">
+      <aside ref={ref} tabIndex={-1} className="drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header>
-          <h2 style={{ margin: 0 }}>{title}</h2>
+          <h2 id={titleId} style={{ margin: 0 }}>{title}</h2>
           <button className="ghost icon-btn" onClick={onClose} aria-label="Close">
             <CloseIcon />
           </button>

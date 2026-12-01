@@ -3,7 +3,7 @@
  * UI on a temporary data directory with the synthetic market, sets up a game
  * with holdings, open orders and a few played weeks through the API, then
  * captures key screens at representative viewport sizes.
- * Usage: npm run build && node --import tsx scripts/screenshots.ts OUT_DIR [--only markets,portfolio] [--view easy|full] [--sizes 1440,390] [--scale 2]
+ * Usage: npm run build && node --import tsx scripts/screenshots.ts OUT_DIR [--only markets,portfolio] [--view easy|full] [--sizes 1440,390] [--scale 2] [--light]
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -51,6 +51,7 @@ async function main() {
     return t ? JSON.parse(t) : null;
   };
   const profile = await call('POST', '/api/profiles', { name: 'Screens' });
+  if (process.argv.includes('--light')) await call('PATCH', `/api/profiles/${profile.id}`, { lightTheme: true });
   const game = await call('POST', '/api/games', { profileId: profile.id, datasetId: 'synthetic-training', preset: 'standard', mode: 'replay', startDate: '2007-01-08', duration: '1y', mystery: false, startingCapital: '100000' });
   const order = (o: Record<string, unknown>) => call('POST', `/api/games/${game.id}/orders`, { tif: 'gtc', ...o });
   for (const [id, q] of [['SYN:MKT', '120'], ['SYN:XTEC', '150'], ['SYN:BOND', '200']]) await order({ instrumentId: id, action: 'buy', type: 'market', quantity: q, tif: 'day' });
@@ -97,7 +98,7 @@ async function main() {
     for (const [name, path] of pages) {
       await page.goto(base + path);
       await page.waitForTimeout(1500);
-      await page.screenshot({ path: join(out, `${name}-${view}-${vname}.png`), fullPage: true });
+      await page.screenshot({ path: join(out, `${name}-${view}${process.argv.includes('--light') ? '-light' : ''}-${vname}.png`), fullPage: true });
       const overflow = await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
       if (overflow > 0) console.log(`  ${name} at ${vname}: horizontal overflow of ${overflow}px`);
       // Anything in the top bar cut off at the right edge (the bar itself does not scroll).
