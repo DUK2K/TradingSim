@@ -696,3 +696,5 @@ input[type='file']::file-selector-button { font: inherit; font-size: 13px; borde
 .lev-table th, .lev-table td { background: none; border: none; }
 /* Text is never cut off: long names wrap onto another line. */
 h1, h2, h3, h4, p, li, dd, dt, td, .t, .nm b { overflow-wrap: break-word; }
+.idbadge svg { width: 20px; height: 20px; }
+.idbadge.sm svg { width: 16px; height: 16px; }

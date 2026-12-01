@@ -103,12 +103,21 @@ npm run build:standalone && npm run test:e2e:standalone   # browser-only build
 ## What is implemented
 
 - **Easy and Full views.** A switch at the top of every screen (and on
-  phones) chooses how much is shown. Easy, the default for new players, keeps
-  the essentials in plain language (this week, portfolio value, gain or loss,
-  money available, holdings, waiting orders, news and the next step) and puts
-  statistics and advanced tools behind clearly labelled "Show details" and
-  "More tools" entries. Full shows everything. The switch never changes the
-  game, its rules or your holdings, and it is remembered on this device.
+  phones) chooses how much is shown. Easy, the default for new players, hides
+  less important panels and details behind "Show details" entries to reduce
+  clutter; Full shows everything. Both use the same words and offer the same
+  tools (candlesticks, every order type), and the switch never changes the
+  game, its rules or your holdings. It is remembered on this device.
+- **Sandbox.** One click starts a game with everything on: margin account,
+  short selling, fractional shares, every options strategy and futures, your
+  own starting money and no end date.
+- **Sell and buy in the same week.** Proceeds of a market sale you place now
+  can pay for purchases placed in the same week: sales execute first on the
+  next trading day (SIMULATION_RULES §4.4).
+- **Leverage at a glance.** In margin accounts and for short sales, the order
+  panel shows the positions you would control against your own money,
+  leverage against the limit, what a ±10 % or ±20 % move would do to the
+  account, and the price at which a margin call would start.
 - **Order panel with a live estimate.** As you type a number of shares or use
   the −1,000 / −100 / +100 / +1,000 buttons, the panel shows the reference
   price and its date, trade value, commission and fees, the estimated total

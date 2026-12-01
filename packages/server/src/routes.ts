@@ -185,6 +185,11 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
     const { sim, md, p } = ctx(req);
     return out(p, explorer(sim, md));
   });
+  // What kind of thing each listed instrument is (for icons): no prices, so it is cheap.
+  get('/api/games/:id/instrument-meta', (req) => {
+    const { sim, p } = ctx(req);
+    return out(p, sim.view().instruments().map((i) => ({ id: i.id, symbol: i.symbol, kind: i.kind, sector: i.sector ?? null, assetClass: i.assetClass })));
+  });
   get('/api/games/:id/instruments/:iid', (req) => {
     const { sim, md, p } = ctx(req);
     const id = p.unid(decodeURIComponent(req.params.iid));

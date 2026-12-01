@@ -34,3 +34,43 @@ export function Icon({ name, fill = false }: { name: IconName; fill?: boolean })
     </svg>
   );
 }
+
+/** Simple pictograms for instruments, chosen by sector (companies) or by type and asset class (funds). */
+const SECTOR_ICONS: Record<string, string> = {
+  Technology: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
+  'Health Care': 'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z',
+  Financials: 'M3 9l9-5 9 5M5 10v7M9.7 10v7M14.3 10v7M19 10v7M3 20h18',
+  Energy: 'M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5.5.5 2 1.5 3 2.5 3.5C12 8 11.5 5.5 12 3z',
+  'Consumer Staples': 'M4 10h16l-2 9H6zM8 10l3-6M16 10l-3-6',
+  'Consumer Discretionary': 'M6 8h12l-1 12H7zM9 8a3 3 0 0 1 6 0',
+  Industrials: 'M3 20V10l5 3v-3l5 3V6h4l1 14zM3 20h18',
+  Materials: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
+  Utilities: 'M13 3L5 13.5h6L10 21l8-10.5h-6z',
+  'Real Estate': 'M4 21V5l8-2v18M12 9h8v12M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2M3 21h18',
+  'Communication Services': 'M12 12v9M8.5 8.5a5 5 0 0 1 7 0M5.5 5.5a9 9 0 0 1 13 0M10.5 10.5a2 2 0 0 1 3 0',
+};
+const CLASS_ICONS: Record<string, string> = {
+  equity: 'M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z',
+  fixed_income: 'M6 3h9l4 4v14H6zM9 16l6-6M9.5 10.5h.01M14.5 15.5h.01',
+  commodity: 'M4 19h7l-1.5-5h-4zM13 19h7l-1.5-5h-4zM8.5 12h7L14 7h-4z',
+  cash: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5v11',
+};
+const KIND_ICONS: Record<string, string> = {
+  index: 'M4 19V5M4 19h16M8 15l3-4 3 2 5-6',
+  option: 'M4 18l6-9 4 5 6-9M16 5h4v4',
+  future: 'M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9',
+};
+
+export function instrumentIconPath(meta: { kind?: string; sector?: string | null; assetClass?: string } | undefined, symbol: string): string {
+  if (!meta) {
+    // Options and futures are created on demand and are not in the listed universe.
+    if (/\d{4}-\d{2}-\d{2}$/.test(symbol)) return KIND_ICONS.future;
+    if (/\s/.test(symbol)) return KIND_ICONS.option;
+    return ICONS.chart;
+  }
+  if (meta.kind && KIND_ICONS[meta.kind]) return KIND_ICONS[meta.kind];
+  if (meta.kind === 'stock' && meta.sector && SECTOR_ICONS[meta.sector]) return SECTOR_ICONS[meta.sector];
+  if (meta.kind === 'money_market') return CLASS_ICONS.cash;
+  if (meta.sector && SECTOR_ICONS[meta.sector]) return SECTOR_ICONS[meta.sector];
+  return CLASS_ICONS[meta.assetClass ?? ''] ?? CLASS_ICONS.equity;
+}

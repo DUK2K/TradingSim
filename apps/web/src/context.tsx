@@ -15,6 +15,14 @@ export interface Profile {
   };
 }
 
+export interface InstrumentMeta {
+  id: string;
+  symbol: string;
+  kind: string;
+  sector: string | null;
+  assetClass: string;
+}
+
 export interface GameSummary {
   id: string;
   title: string;
@@ -105,6 +113,8 @@ interface Ctx {
   setTicketDocked: (docked: boolean) => void;
   /** The instrument selected on Markets (kept per game across pages and Easy/Full switches). */
   selected?: string;
+  /** Kind, sector and asset class of each listed instrument, by symbol (for instrument icons). */
+  instrumentMeta: Map<string, InstrumentMeta>;
   select: (instrumentId: string) => void;
   updateTicket: (patch: Partial<TicketDraft>) => void;
   closeTicket: () => void;
@@ -134,6 +144,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [termId, setTermId] = useState<string | undefined>();
   const [ticketDocked, setTicketDocked] = useState(false);
   const [selected, setSelected] = useState<string | undefined>();
+  const [instrumentMeta, setInstrumentMeta] = useState<Map<string, InstrumentMeta>>(() => new Map());
+  useEffect(() => {
+    setInstrumentMeta(new Map());
+    if (!gameId) return;
+    api
+      .get<InstrumentMeta[]>(`/api/games/${gameId}/instrument-meta`)
+      .then((xs) => setInstrumentMeta(new Map(xs.map((x) => [x.symbol, x]))))
+      .catch(() => undefined);
+  }, [gameId]);
   useEffect(() => setSelected(gameId ? localStorage.getItem(`tsim.sel.${gameId}`) ?? undefined : undefined), [gameId]);
   const select = useCallback(
     (id: string) => {
@@ -217,13 +236,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setTicketDocked,
       selected,
       select,
+      instrumentMeta,
       view,
       easy: view === 'easy',
       setView,
       termId,
       openTerm: setTermId,
     }),
-    [profile, setProfile, updateSettings, game, gameId, setGameId, refreshKey, ticket, ticketSeq, termId, view, setView, ticketDocked, selected, select],
+    [profile, setProfile, updateSettings, game, gameId, setGameId, refreshKey, ticket, ticketSeq, termId, view, setView, ticketDocked, selected, select, instrumentMeta],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

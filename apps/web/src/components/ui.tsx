@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../context';
 import { provenanceLabel } from '../format';
-import { Icon, type IconName } from './icons';
+import { Icon, instrumentIconPath, type IconName } from './icons';
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | undefined; error: Error | undefined; loading: boolean; reload: () => void } {
   const [state, setState] = useState<{ data?: T; error?: Error; loading: boolean }>({ loading: true });
@@ -228,11 +228,14 @@ export function CardHead({ icon, title, children }: { icon?: ReactNode; title: R
 const ID_COLOURS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)'];
 /** Round identifier for an instrument (letters, not a company logo). */
 export function IdBadge({ symbol, small }: { symbol: string; small?: boolean }) {
+  const { instrumentMeta } = useApp();
   let h = 0;
   for (const c of symbol) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return (
     <span className={`idbadge ${small ? 'sm' : ''}`} style={{ background: ID_COLOURS[h % ID_COLOURS.length] }} aria-hidden>
-      {symbol.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase()}
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d={instrumentIconPath(instrumentMeta.get(symbol), symbol)} />
+      </svg>
     </span>
   );
 }

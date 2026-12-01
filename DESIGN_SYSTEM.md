@@ -24,6 +24,7 @@ with `getComputedStyle` (`components/charts.tsx`).
 | Warning | `--warn` | `#F2C46B` |
 | Chart series | `--series-1` … `--series-5` | lilac, mauve, cyan, amber, grey |
 | Chart future zone | `--chart-future` | translucent lilac |
+| Chart panel, candles | `--chart-bg`, `--candle-up`, `--candle-down` | darker than a card; bright green and red |
 
 - Green and red mean gain and loss only, and always come with a sign, arrow or
   word. Buy and sell buttons use them with dark ink (`--buy-ink`).
@@ -51,7 +52,9 @@ with `getComputedStyle` (`components/charts.tsx`).
 
 - `.card` with `CardHead` (round icon + title + controls), `Seg` (segmented control
   with a sliding indicator), chips (`.chipbtn`), `Badge`, `Change` (arrow +
-  signed value), `IdBadge` (circular instrument identifier), `DataTable`
+  signed value), `IdBadge` (circular instrument icon: a pictogram for the
+  company's sector or the fund's asset class, options and futures; never a
+  company logo), `DataTable`
   (sortable, keyboard-operable), `Modal`, toast.
 - `OrderTicket` (`components/OrderTicket.tsx`): docked beside the chart on
   Markets from 768px, otherwise a sheet. Quick sizes (10/25/50 %, Max) come from
@@ -69,6 +72,10 @@ with `getComputedStyle` (`components/charts.tsx`).
 - Motion is short and eased (`--ease`): controls and dialogs 0.12–0.45s,
   progress rings and gauges fill in 0.9s. All of it is disabled under
   `prefers-reduced-motion`.
+- Text never gets cut off: long names wrap onto another line (no ellipsis).
+- Easy and Full use the same words; Easy only hides less important panels.
+- When the order panel opens beside a page on wide screens, the page slides
+  left to make room; narrow pages (Report) are centred.
 - The fictional practice market is stated once per game (a dismissible notice),
   not on every figure. Model-priced instruments keep their label in real-history
   games.
