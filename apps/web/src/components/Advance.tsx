@@ -34,7 +34,7 @@ export function AdvanceButton({ label = 'Play week', className = 'primary', comp
         className={`${className}${compact ? ' small' : ''}`}
         onClick={advance}
         disabled={busy}
-        aria-label="Go to next week"
+        aria-label={busy ? 'Playing the week…' : `${label}: go to next week`}
         title="Process every trading day of the next week; waiting orders are checked against each day"
       >
         {busy ? <span className="spinner" /> : <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden><path d="M3 1.5v9l7.5-4.5z" fill="currentColor" /></svg>}

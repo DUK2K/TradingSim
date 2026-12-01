@@ -86,6 +86,12 @@ numbers, and usable in the app. **Partial** — usable, with the listed gaps.
 | Performance tuning for very long games (5 years, many instruments) | Partial | On the synthetic dataset a five-year game with six benchmarks advances in about 90 ms per week (median; 95th percentile about 190 ms), including autosave. State hashes use native SHA-256 on the server; the review list is a compact index with each week loaded on demand. Not yet measured on a full historical dataset |
 | Accessibility review, mobile layout polish | Partial | Keyboard focus and roles on main controls; layout collapses on narrow screens |
 
+## Known issues (recorded, not yet fixed)
+
+- Switching from Full to Easy turns an unsent "Sell short" draft into "Buy", because Easy offers no short selling (pre-existing; CLAUDE.md says switching must not lose an unsent order). Fix: keep the action and show it read-only in Easy.
+- Markets week high and low are taken from the bars in the page; the server could supply them with the other key metrics.
+- The 10/25/50 % quick sizes are fractions of the engine's Max, rounded down in the browser (quantities, not money).
+
 ## High-risk components and how they are handled
 
 1. **Point-in-time correctness** — one view type for every read; server

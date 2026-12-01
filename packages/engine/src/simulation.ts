@@ -81,7 +81,8 @@ import type {
   TimeInForce,
 } from './types.js';
 
-export const ENGINE_VERSION = '0.1.0';
+// 0.2.0: split events name the cash paid in lieu of fractional shares, so logs from 0.1.0 with such splits replay to a different hash.
+export const ENGINE_VERSION = '0.2.0';
 export const STATE_SCHEMA = 1;
 
 const DIVIDENDS_PAYABLE = 'liability:payable:dividends';
@@ -221,6 +222,8 @@ export interface OrderPreview {
   estimatedTotal: string;
   buyingPowerBefore: string;
   buyingPowerAfter: string;
+  /** buyingPowerBefore − buyingPowerAfter: what the order sets aside until it executes. */
+  buyingPowerUsed: string;
   marginRequirement: string;
   warnings: string[];
   provenance: string;
@@ -1137,23 +1140,33 @@ export class Simulation {
       estimatedTotal: v.est.total.toFixed(2),
       buyingPowerBefore: v.bpBefore.toFixed(2),
       buyingPowerAfter: v.bpAfter.toFixed(2),
+      buyingPowerUsed: v.bpBefore.minus(v.bpAfter).toFixed(2),
       marginRequirement: marginReq.toFixed(2),
       warnings: v.warnings,
       provenance: inst.provenance,
       executionNote,
-      ...this.weightsAround(inst, spec.action, v.est.notional),
+      ...this.weightsAround(inst, spec.action, v.est.qty, v.ref),
     };
   }
 
-  private weightsAround(inst: Instrument, action: OrderAction, notional: Decimal): { positionWeightBefore: string | null; positionWeightAfter: string | null } {
+  /**
+   * The position's share of account value now and once this order has filled, both valued at
+   * the latest close (so a sale of the whole position is 0 % after, whatever its execution price).
+   */
+  private weightsAround(inst: Instrument, action: OrderAction, qty: Decimal, refPrice: Decimal): { positionWeightBefore: string | null; positionWeightAfter: string | null } {
     const none = { positionWeightBefore: null, positionWeightAfter: null };
     if (inst.kind === 'option' || inst.kind === 'future') return none;
     const val = this.valuation();
     if (val.equity.lte(0)) return none;
     const mark = val.marks.find((m) => m.instrumentId === inst.id);
-    const side = this.state.positions[inst.id]?.side;
-    const before = mark ? (side === 'short' ? mark.marketValue.abs().negated() : mark.marketValue) : ZERO;
-    const after = action === 'buy' || action === 'cover' ? before.plus(notional) : before.minus(notional);
+    const price = mark ? mark.price : refPrice;
+    const mult = D(inst.multiplier ?? 1);
+    const pos = this.state.positions[inst.id];
+    const held = pos ? positionQty(pos).abs() : ZERO;
+    const signedHeld = pos?.side === 'short' ? held.negated() : held;
+    const delta = action === 'buy' || action === 'cover' ? qty : qty.negated();
+    const before = signedHeld.times(price).times(mult);
+    const after = signedHeld.plus(delta).times(price).times(mult);
     return { positionWeightBefore: before.abs().div(val.equity).toFixed(4), positionWeightAfter: after.abs().div(val.equity).toFixed(4) };
   }
 
@@ -1161,12 +1174,13 @@ export class Simulation {
    * The largest quantity this order could have and still be accepted now, found
    * with the same validation as order entry (buying power and its reserve,
    * commissions, holdings, mandate limits), so a "Max" button can never
-   * disagree with the engine. Closing orders are limited by the position held.
+   * disagree with the engine. Closing orders are limited by the position held, and by
+   * anything that stops part of it being sold (shares covering written calls, for example).
    */
   maxOrderQuantity(spec: Omit<OrderSpec, 'quantity' | 'notional'>): { quantity: string; limitedBy: 'position' | 'buying_power' | 'rules' } {
     this.assertActive();
-    const held = positionQty(this.state.positions[spec.instrumentId]);
-    if (spec.action === 'sell' || spec.action === 'cover') return { quantity: held.toString(), limitedBy: 'position' };
+    const held = positionQty(this.state.positions[spec.instrumentId]).abs();
+    const closing = spec.action === 'sell' || spec.action === 'cover';
     return this.transientDerived(() => {
       const inst = this.instrument(spec.instrumentId, this.view()) ?? this.ensureDerived(spec.instrumentId, this.view())?.instrument;
       const fractional = !!this.config.allowFractional && inst?.kind !== 'option' && inst?.kind !== 'future';
@@ -1181,9 +1195,14 @@ export class Simulation {
           return false;
         }
       };
+      if (closing) {
+        if (held.lte(0)) return { quantity: '0', limitedBy: 'position' };
+        if (ok(held)) return { quantity: held.toString(), limitedBy: 'position' };
+        limitedBy = 'rules';
+      }
       if (!ok(step)) return { quantity: '0', limitedBy };
       let lo = step;
-      let hi = step.times(2);
+      let hi = closing ? held : step.times(2);
       while (ok(hi)) {
         lo = hi;
         hi = hi.times(2);
@@ -1326,6 +1345,23 @@ export class Simulation {
     return o;
   }
 
+  /**
+   * What exercising `contracts` long option contracts would do: the shares delivered, the cash
+   * paid (calls) or received (puts) at the strike, and for puts how many shares would have to
+   * be sold short because fewer are held. A read-only estimate; exercise() does the checks.
+   */
+  exercisePreview(instrumentId: string, contracts: string): { shares: string; strikeAmount: string; underlyingHeld: string; sharesShort: string } {
+    const d = this.state.derived[instrumentId];
+    if (!d?.option) throw new SimulationError('invalid_order', 'Only options can be exercised');
+    const q = D(contracts);
+    if (!q.isInteger() || q.lte(0)) throw new SimulationError('invalid_order', 'Enter a whole number of contracts');
+    const shares = q.times(d.option.multiplier);
+    const under = this.state.positions[d.option.underlyingId];
+    const held = under && under.side === 'long' ? positionQty(under).abs() : ZERO;
+    const short = d.option.right === 'P' ? Decimal.max(0, shares.minus(held)) : ZERO;
+    return { shares: shares.toString(), strikeAmount: shares.times(d.option.strike).toFixed(2), underlyingHeld: held.toString(), sharesShort: short.toString() };
+  }
+
   exercise(instrumentId: string, quantity: string) {
     this.assertActive();
     const d = this.state.derived[instrumentId];
@@ -1388,6 +1424,27 @@ export class Simulation {
     for (let i = 0; i < 4; i++, mon = addDays(mon, 7)) {
       if (mon > end) break;
       const s = this.calendar.sessionsBetween(mon, addDays(mon, 6)).filter((d) => d <= end);
+      if (s.length) return s;
+    }
+    return [];
+  }
+
+  /**
+   * The next week's trading days as they can be known in advance: weekdays minus scheduled
+   * exchange holidays, up to the end of the game. Unscheduled closures are not anticipated
+   * (SIMULATION_RULES §2), so this can list a day the market turns out to be closed;
+   * the week actually played is nextWeekSessions(). Use this for anything shown to the player.
+   */
+  scheduledNextWeek(): ISODate[] {
+    const end = this.endLimit();
+    let mon = addDays(weekStart(this.state.decisionDate), 7);
+    for (let i = 0; i < 4; i++, mon = addDays(mon, 7)) {
+      if (mon > end) break;
+      const s: ISODate[] = [];
+      for (let k = 0; k < 5; k++) {
+        const d = addDays(mon, k);
+        if (d <= end && this.calendar.isScheduledSession(d)) s.push(d);
+      }
       if (s.length) return s;
     }
     return [];

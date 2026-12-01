@@ -30,6 +30,8 @@ export const SPECIAL_CLOSURES: ReadonlyArray<{ date: ISODate; reason: string }> 
   { date: '2025-01-09', reason: 'National day of mourning (President Carter)' },
 ];
 
+const SPECIAL_CLOSURE_DATES: ReadonlySet<ISODate> = new Set(SPECIAL_CLOSURES.map((c) => c.date));
+
 function observedSatFriSunMon(d: ISODate): ISODate {
   const wd = weekday(d);
   if (wd === 6) return addDays(d, -1);
@@ -97,6 +99,17 @@ export class TradingCalendar {
 
   holidayName(d: ISODate): string | undefined {
     return this.holidays(yearOf(d)).get(d);
+  }
+
+  /**
+   * A weekday that is not a regular, scheduled exchange holiday. Unscheduled closures
+   * (SPECIAL_CLOSURES: storms, attacks, days of mourning) are not excluded, because they
+   * could not be known in advance; this is what a player can be shown about future days.
+   */
+  isScheduledSession(d: ISODate): boolean {
+    const wd = weekday(d);
+    if (wd === 0 || wd === 6) return false;
+    return !this.holidays(yearOf(d)).has(d) || SPECIAL_CLOSURE_DATES.has(d);
   }
 
   isRuleSession(d: ISODate): boolean {

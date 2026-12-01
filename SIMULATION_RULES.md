@@ -52,6 +52,7 @@ processes a session *d*, both cut-offs are *d*.
 | Fundamentals | the filing's `filed` date ≤ decision date; a restatement replaces a value only from its own filing date |
 | Filings, news, educational summaries | `available_date` ≤ decision date |
 | Scheduled calendar events | `known_since` ≤ decision date. Unscheduled events (e.g. emergency FOMC meetings) are never shown in advance |
+| Next week's trading days (as shown) | Weekdays minus regular exchange holidays. Unscheduled closures (11–14 Sep 2001, hurricanes, days of mourning) are not shown in advance; the week as played still skips them |
 | Instrument metadata | appears after its first bar; last trading date and delisting terms are hidden until they occur |
 
 ## 3. Numbers and rounding (`decimal.ts`)

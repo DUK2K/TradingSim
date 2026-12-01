@@ -50,7 +50,7 @@ export default function Report() {
           <DataTable rows={d.benchmarks} columns={[
             { key: 'l', label: 'Benchmark', render: (b: any) => <>{b.label}{!b.available && <span className="sub">{b.reason ?? 'Not available for this period'}</span>}</> },
             { key: 'r', label: 'Return', render: (b: any) => pct(b.totalReturn), num: true },
-            { key: 'x', label: 'You minus benchmark', render: (b: any) => (b.totalReturn === null ? '—' : <span className={cls(ret - b.totalReturn)}>{pct(ret - b.totalReturn)}</span>), num: true },
+            { key: 'x', label: 'You minus benchmark', render: (b: any) => (b.excessReturn === null ? '—' : <span className={cls(b.excessReturn)}>{pct(b.excessReturn)}</span>), num: true },
             { key: 'v', label: <Term id="volatility">Volatility</Term>, render: (b: any) => pct(b.volatility, 1, false), num: true },
             { key: 'dd', label: <Term id="drawdown">Max drawdown</Term>, render: (b: any) => pct(b.maxDrawdown, 1), num: true },
             { key: 's', label: <Term id="sharpe">Sharpe</Term>, render: (b: any) => n(b.sharpe, 2), num: true },

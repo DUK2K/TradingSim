@@ -60,8 +60,8 @@ export default function Portfolio() {
       {amending && <AmendDialog order={amending} gameId={game!.id} onClose={() => setAmending(undefined)} onDone={() => { setAmending(undefined); refresh(); }} />}
       {tab === 'overview' && (
         <div className="bento enter">
-          <AccountCard a={a} analytics={analytics.data} />
-          <AllocationCard a={a} analytics={analytics.data} />
+          <AccountCard a={a} analytics={analytics.data} error={analytics.error} onRetry={analytics.reload} />
+          <AllocationCard a={a} analytics={analytics.data} error={analytics.error} onRetry={analytics.reload} />
           <HoldingsCard positions={st.data.positions} equity={Number(a.equity)} onExercise={(p) => { setErr(undefined); setExercising(p); }} />
           <RiskCard a={a} analytics={analytics.data} positions={st.data.positions} />
           <OrdersCard orders={st.data.openOrders} onAmend={setAmending} onCancel={cancel} />
@@ -156,7 +156,7 @@ const ico = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 );
 
-function AccountCard({ a, analytics }: { a: any; analytics: any }) {
+function AccountCard({ a, analytics, error, onRetry }: { a: any; analytics: any; error?: Error; onRetry: () => void }) {
   const { game, easy } = useApp();
   const equity = Number(a.equity);
   const shown = useCountUp(equity, game!.id);
@@ -183,7 +183,7 @@ function AccountCard({ a, analytics }: { a: any; analytics: any }) {
         <div><dt><Term id="unrealized">Unrealised gain</Term></dt><dd className={cls(a.unrealizedPnl)}>{signedMoney(a.unrealizedPnl)}</dd><span className="small muted">Realised {signedMoney(a.realizedPnl)}</span></div>
         <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Income {money(a.income)}</span></div>
       </dl>
-      {analytics ? (series[0].data.length > 1 ? <LineChart series={series} height={220} money /> : <p className="muted small">The chart starts after the first week is played.</p>) : <div className="skeleton" style={{ height: 220 }} />}
+      {error ? <ErrorBox error={error} onRetry={onRetry} /> : analytics ? (series[0].data.length > 1 ? <LineChart series={series} height={220} money /> : <p className="muted small">The chart starts after the first week is played.</p>) : <div className="skeleton" style={{ height: 220 }} />}
     </section>
   );
 }
@@ -193,13 +193,17 @@ function AccountCard({ a, analytics }: { a: any; analytics: any }) {
  * Once there is borrowing or short selling, shares of value no longer add up, so exposure is shown instead:
  * long and short as percentages of equity, on a scale that can exceed 100 %.
  */
-function AllocationCard({ a, analytics }: { a: any; analytics: any }) {
+function AllocationCard({ a, analytics, error, onRetry }: { a: any; analytics: any; error?: Error; onRetry: () => void }) {
   const equity = Number(a.equity);
   const short = Number(a.shortValue);
   const leveraged = short > 0 || Number(a.marginLoan) > 0 || (a.grossExposurePct ?? 0) > 1.0001;
   const COLOURS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)'];
   let body;
-  if (equity <= 0) {
+  if (error) {
+    body = <ErrorBox error={error} onRetry={onRetry} />;
+  } else if (!analytics && !leveraged) {
+    body = <div className="skeleton" style={{ height: 180 }} />;
+  } else if (equity <= 0) {
     body = <p className="muted">Account value is zero or negative, so holdings cannot be expressed as shares of it. See Risk and the ledger for the balances.</p>;
   } else if (!leveraged) {
     const rows = (analytics?.allocation?.byAssetClass ?? []).filter((x: any) => Math.abs(x.value) > 0.005);
@@ -411,10 +415,10 @@ function ExerciseDialog({ position: p, positions, onClose, onDone }: { position:
   const o = p.option;
   const k = Number(contracts);
   const valid = Number.isInteger(k) && k > 0 && k <= held;
-  const shares = valid ? k * Number(p.multiplier) : 0;
-  const strike = Number(o.strike);
   const underlying = p.symbol.split(' ')[0];
-  const owned = Number(positions.find((x) => x.id === o.underlyingId)?.quantity ?? 0);
+  // Shares, strike amount and any short sale come from the engine's exercise preview.
+  const pv = useAsync<any>(() => (valid ? api.get(`/api/games/${game!.id}/exercise/preview?instrumentId=${enc(p.id)}&quantity=${k}`) : Promise.resolve(null)), [game!.id, p.id, k, valid]);
+  const e = pv.data;
   const submit = async () => {
     setErr(undefined);
     try {
@@ -427,14 +431,14 @@ function ExerciseDialog({ position: p, positions, onClose, onDone }: { position:
   return (
     <Modal title={`Exercise ${p.symbol}`} onClose={onClose}>
       <label className="field" style={{ maxWidth: 220 }}>Contracts (you hold {held})<input inputMode="numeric" value={contracts} onChange={(e) => setContracts(e.target.value)} /></label>
-      {valid ? (
+      {valid && pv.error ? <ErrorBox error={pv.error} onRetry={pv.reload} /> : valid && !e ? <Loading /> : valid ? (
         <ul className="small">
           <li>
-            {o.right === 'C' ? 'Buys' : 'Sells'} {qty(shares)} {underlying} at the {price(strike)} strike ({money(shares * strike)}) at the next session's open.
+            {o.right === 'C' ? 'Buys' : 'Sells'} {qty(e.shares)} {underlying} at the {price(o.strike)} strike ({money(e.strikeAmount)}) at the next session's open.
           </li>
-          {o.right === 'C' && <li>The purchase needs {money(shares * strike)} of cash or buying power.</li>}
-          {o.right === 'P' && owned < shares && (
-            <li className="neg">You hold {qty(Math.max(0, owned))} {underlying}, so {qty(shares - Math.max(0, owned))} shares would be sold short. That needs a margin account that allows short selling.</li>
+          {o.right === 'C' && <li>The purchase needs {money(e.strikeAmount)} of cash or buying power.</li>}
+          {o.right === 'P' && Number(e.sharesShort) > 0 && (
+            <li className="neg">You hold {qty(e.underlyingHeld)} {underlying}, so {qty(e.sharesShort)} shares would be sold short. That needs a margin account that allows short selling.</li>
           )}
           <li className="muted">Exercising before expiry gives up the option's remaining time value; selling the contract instead keeps it. The option is currently valued at {price(p.price)} per share (model price).</li>
         </ul>

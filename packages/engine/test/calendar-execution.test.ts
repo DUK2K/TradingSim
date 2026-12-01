@@ -186,3 +186,17 @@ describe('cost model', () => {
     expect(regulatoryFee('buy', D(100000), 'standard', 'stock').toString()).toBe('0');
   });
 });
+
+describe('what the player can know about next week', () => {
+  const cal = new TradingCalendar();
+  it('unscheduled closures are not revealed in advance; scheduled holidays are', () => {
+    // 11–14 September 2001: the exchange closed without notice. Before it happened, the week looked normal.
+    for (const d of ['2001-09-11', '2001-09-12', '2001-09-13', '2001-09-14', '2012-10-29', '1985-09-27']) {
+      expect(cal.isScheduledSession(d), d).toBe(true);
+      expect(cal.isRuleSession(d), d).toBe(false);
+    }
+    // Regular holidays are published years ahead.
+    for (const d of ['2001-12-25', '2001-11-22', '2012-07-04']) expect(cal.isScheduledSession(d), d).toBe(false);
+    expect(cal.isScheduledSession('2001-09-15')).toBe(false); // Saturday
+  });
+});

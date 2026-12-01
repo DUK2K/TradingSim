@@ -16,6 +16,7 @@ import {
   SimulationError,
   addDays,
   buildWeeklyReview,
+  upgradeReview,
   canonicalJSON,
   defaultBenchmarks,
   exportSessionLog,
@@ -414,7 +415,7 @@ export class GameManager {
     this.row(id);
     const r = this.store.db.get<{ review: string }>('SELECT review FROM game_reviews WHERE game_id = ? AND week_index = ?', id, week);
     if (!r) throw new GameError(404, 'not_found', `No review for week ${week}`);
-    return JSON.parse(r.review) as WeeklyReview;
+    return upgradeReview(JSON.parse(r.review) as WeeklyReview);
   }
 
   // ---------------------------------------------------------------------------

@@ -47,6 +47,7 @@
   --feature: linear-gradient(150deg, var(--feature-1) 0%, var(--feature-2) 100%);
   --feature-hover: linear-gradient(150deg, var(--feature-hover-1) 0%, var(--feature-2) 100%);
   --feature-slip: radial-gradient(420px 220px at 100% 0%, rgba(227, 166, 207, 0.15), transparent 60%), linear-gradient(140deg, var(--feature-1), var(--feature-2));
+  --overlay: rgba(14, 10, 20, 0.55);
   --feature-ink: #f6f2fd;
   --feature-ink-2: #e4dcf7;
   --glow: radial-gradient(1000px 520px at 6% -12%, rgba(159, 136, 227, 0.16), transparent 62%), radial-gradient(800px 600px at 104% 108%, rgba(227, 166, 207, 0.07), transparent 60%);
@@ -411,7 +412,7 @@ label.check { display: inline-flex; align-items: center; gap: 8px; cursor: point
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--surface); box-shadow: var(--shadow-pop); z-index: 900; display: flex; flex-direction: column; border-radius: var(--radius) 0 0 var(--radius); }
 .drawer header, .sheet header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .drawer .body { padding: 16px 20px; overflow-y: auto; flex: 1; }
-.overlay { position: fixed; inset: 0; background: rgba(14, 10, 20, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 800; animation: fade 0.2s; }
+.overlay { position: fixed; inset: 0; background: var(--overlay); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 800; animation: fade 0.2s; }
 @keyframes fade { from { opacity: 0; } }
 .modal { position: fixed; z-index: 901; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(720px, 94vw); max-height: 88vh; overflow-y: auto; background: var(--surface); border-radius: 24px; box-shadow: var(--shadow-pop); animation: modal-in 0.3s var(--ease); }
 .modal.narrow { width: min(520px, 94vw); }

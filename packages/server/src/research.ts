@@ -34,6 +34,7 @@ import {
   strikeGrid,
   tradeStats,
   trailingDividendYield,
+  weekStart,
   type BenchmarkRunner,
   type ISODate,
   type MarketData,
@@ -189,7 +190,8 @@ export function accountView(sim: Simulation) {
     // Totals the Portfolio page shows, computed here so the interface never derives financial figures itself.
     income: balance(L, ACCT.dividends).plus(balance(L, ACCT.interest)).negated().toFixed(2),
     gain: a.equity.minus(contributions).toFixed(2),
-    costsPaid: balance(L, ACCT.commissions).plus(balance(L, ACCT.fees)).plus(balance(L, ACCT.borrow)).plus(balance(L, ACCT.marginInterest)).toFixed(2),
+    // Commissions, fees, borrow fees, margin interest and dividends owed on short positions.
+    costsPaid: balance(L, ACCT.commissions).plus(balance(L, ACCT.fees)).plus(balance(L, ACCT.borrow)).plus(balance(L, ACCT.marginInterest)).plus(balance(L, ACCT.shortDividends)).toFixed(2),
     unrealizedPnl: unrealizedTotal(sim).toFixed(2),
     grossExposurePct: a.equity.gt(0) ? r4(a.grossExposure.div(a.equity).toNumber()) : null,
     netExposurePct: a.equity.gt(0) ? r4(a.netExposure.div(a.equity).toNumber()) : null,
@@ -210,8 +212,13 @@ export function marketOverview(sim: Simulation, md: MarketData) {
       const bars = view.bars(id, addDays(sim.state.decisionDate, -400));
       if (bars.length < 2) return undefined;
       const rets = adjustedReturns(bars, view.actions(id, addDays(sim.state.decisionDate, -800)));
-      const comp = (n: number) => (rets.length >= n ? rets.slice(-n).reduce((a, x) => a * (1 + x.r), 1) - 1 : null);
-      return { id, symbol: inst.symbol, name: inst.name, kind: inst.kind, price: bars[bars.length - 1].close, change1d: r4(comp(1)), change1w: r4(comp(5)), change1m: r4(comp(21)), change1y: r4(comp(252)), spark: bars.slice(-60).map((b) => b.close) };
+      const compound = (rs: Array<{ r: number }>) => rs.reduce((a, x) => a * (1 + x.r), 1) - 1;
+      const comp = (n: number) => (rets.length >= n ? compound(rets.slice(-n)) : null);
+      // Same definitions as Markets (fundamentals.ts): the played calendar week, and a split-adjusted index for the sparkline.
+      const week = rets.filter((x) => x.date >= weekStart(sim.state.decisionDate));
+      let level = 100;
+      const spark = [level, ...rets.slice(-40).map((x) => (level *= 1 + x.r))].map((v) => Math.round(v * 100) / 100);
+      return { id, symbol: inst.symbol, name: inst.name, kind: inst.kind, price: bars[bars.length - 1].close, change1d: r4(comp(1)), change1w: week.length ? r4(compound(week)) : null, change1m: r4(comp(21)), change1y: r4(comp(252)), spark };
     })
     .filter(Boolean);
 }
@@ -255,7 +262,8 @@ export function dashboard(sim: Simulation, bench: BenchmarkRunner, md: MarketDat
     news,
     equitySeries,
     benchmarks: benchLatest,
-    nextWeek: sim.nextWeekSessions(),
+    // Only what could be known in advance: unscheduled closures are not revealed.
+    nextWeek: sim.state.status === 'active' ? sim.scheduledNextWeek() : [],
     status: sim.state.status,
     finishReason: sim.state.finishReason ?? null,
     weekIndex: sim.state.weekIndex,
@@ -518,6 +526,8 @@ export function analytics(sim: Simulation, bench: BenchmarkRunner, md: MarketDat
       available: b.available,
       reason: b.reason ?? null,
       metrics: b.available && b.daily.length > 1 ? riskMetrics(b.daily) : null,
+      // Your total return minus this benchmark's, over the same days.
+      excessReturn: b.available && b.daily.length > 1 && daily.length > 1 ? r4(riskMetrics(daily).totalReturn - riskMetrics(b.daily).totalReturn) : null,
       series: b.available ? sample(b.daily.map((d) => ({ date: d.date, equity: Number(d.equity), ret: sinceStart(b.daily, d.equity) }))) : [],
     })),
     attribution: { instrument: groupAttribution(byInst, lookup, 'instrument'), sector: groupAttribution(byInst, lookup, 'sector'), assetClass: groupAttribution(byInst, lookup, 'assetClass') },

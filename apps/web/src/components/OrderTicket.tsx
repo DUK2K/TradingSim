@@ -498,8 +498,9 @@ function ConfirmOrder(p: { preview: any; draft: TicketDraft; verb: string; unit:
       </div>
       {v.warnings?.length > 0 && <ul className="small warn" style={{ margin: '12px 0 0' }}>{v.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
       <div className="grid g2" style={{ marginTop: 16 }}>
-        <button onClick={p.onBack}>Edit order</button>
-        <button className={p.buySide ? 'buy' : 'sell'} onClick={p.onPlace} disabled={p.busy} autoFocus>
+        {/* Focus starts on the safe choice, so a repeated Enter cannot place the order unread. */}
+        <button onClick={p.onBack} autoFocus>Edit order</button>
+        <button className={p.buySide ? 'buy' : 'sell'} onClick={p.onPlace} disabled={p.busy}>
           {p.busy ? <span className="spinner" /> : null}
           {p.busy ? 'Placing…' : `Place ${p.verb.toLowerCase()} order`}
         </button>
@@ -537,9 +538,7 @@ function EstimatePanel(p: { pristine: boolean; est: Estimate; fresh: boolean; sh
   const q = Number(shown.quantity);
   const costs = Number(shown.estimatedCharges);
   const total = Number(shown.estimatedTotal);
-  const before = Number(shown.buyingPowerBefore);
-  const after = Number(shown.buyingPowerAfter);
-  const reserve = before - after;
+  const reserve = Number(shown.buyingPowerUsed);
   const opening = p.action === 'buy' || p.action === 'short';
   const samePrice = Math.abs(Number(shown.estimatedPrice) - Number(shown.referencePrice)) < 0.00005;
   return (
@@ -591,12 +590,12 @@ function EstimatePanel(p: { pristine: boolean; est: Estimate; fresh: boolean; sh
         {opening ? (
           <>
             <dt><Term id="buying-power">Available to spend</Term> after this order</dt>
-            <dd>{money(after)}</dd>
+            <dd>{money(shown.buyingPowerAfter)}</dd>
           </>
         ) : (
           <>
             <dt><Term id="buying-power">Available to spend</Term> now</dt>
-            <dd>{money(before)}</dd>
+            <dd>{money(shown.buyingPowerBefore)}</dd>
           </>
         )}
       </dl>

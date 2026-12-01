@@ -308,7 +308,7 @@ function AccountCard({ d }: { d: any }) {
             <div><dt>Invested</dt><dd>{money(a.longValue)}</dd><span className="small muted">{Number(a.shortValue) > 0 ? `Short ${money(a.shortValue)}` : `${d.positions.length} positions`}</span></div>
             <div><dt><Term id="leverage">Gross leverage</Term></dt><dd>{Number(a.leverage ?? 0).toFixed(2)}×</dd><span className="small muted">{margin ? `Maintenance ${money(a.maintenanceRequirement)}` : 'No borrowing'}</span></div>
             <div><dt>Income</dt><dd className={cls(a.income)}>{signedMoney(a.income)}</dd><span className="small muted">Dividends and interest</span></div>
-            <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Commissions, fees, interest</span></div>
+            <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Commissions, fees and charges</span></div>
           </>
         )}
       </dl>

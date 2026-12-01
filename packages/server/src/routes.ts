@@ -166,7 +166,7 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
   get('/api/games/:id', (req) => {
     const { sim, md, p } = ctx(req);
     const s = games.summary(req.params.id);
-    return out(p, { ...s, config: sim.config, dataset: md.info(), startDecisionDate: sim.state.startDecisionDate, plannedEndDate: sim.state.plannedEndDate, status: sim.state.status, finishReason: sim.state.finishReason ?? null, nextWeek: sim.state.status === 'active' ? sim.nextWeekSessions() : [] });
+    return out(p, { ...s, config: sim.config, dataset: md.info(), startDecisionDate: sim.state.startDecisionDate, plannedEndDate: sim.state.plannedEndDate, status: sim.state.status, finishReason: sim.state.finishReason ?? null, nextWeek: sim.state.status === 'active' ? sim.scheduledNextWeek() : [] });
   });
   del('/api/games/:id', (req) => {
     games.delete(req.params.id);
@@ -323,6 +323,11 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
   post('/api/games/:id/journal', cmd('journal'));
   post('/api/games/:id/predictions', cmd('predict'));
   post('/api/games/:id/exercise', cmd('exercise'));
+  get('/api/games/:id/exercise/preview', (req) => {
+    const { sim, p } = ctx(req);
+    const q = p.in(z.object({ instrumentId: z.string(), quantity: z.string() }).parse(req.query));
+    return out(p, sim.exercisePreview(q.instrumentId, q.quantity));
+  });
   post('/api/games/:id/advance', (req) => {
     const review = games.advance(req.params.id, expectWeek(req));
     const { p } = ctx(req);

@@ -6,7 +6,7 @@ import { instrumentAttribution } from './analytics.js';
 import type { BenchmarkResult } from './benchmarks.js';
 import { addDays, weekStart, type ISODate } from './dates.js';
 import type { Prediction } from './journal.js';
-import { D, type DecimalLike } from './decimal.js';
+import { D, type Decimal, type DecimalLike } from './decimal.js';
 import { ACCT } from './ledger.js';
 import type { Simulation, WeekRecord } from './simulation.js';
 import type { CalendarEvent, Fill, NewsEvent, Order, SimEvent } from './types.js';
@@ -241,4 +241,24 @@ export function lessonsFor(r: WeeklyReview): Lesson[] {
     add('information', 'Moves without headlines', `The market moved ${mkt.changePct.toFixed(1)} % this week with no news items in the dataset. Prices often move without a clear cause; explanations offered afterwards are frequently guesses.`);
   }
   return out.slice(0, 4);
+}
+
+/**
+ * Fills in totals that reviews stored by older versions do not carry (costs.total,
+ * income.received and income.charges, per-fill charges and totalCost), computed the
+ * same way as buildWeeklyReview, so old games show every figure.
+ */
+export function upgradeReview(r: WeeklyReview): WeeklyReview {
+  const sum = (xs: Array<number | undefined>) => xs.reduce((a: Decimal, x) => a.plus(D(x ?? 0)), D(0)).toNumber();
+  const costs = r.costs.total !== undefined ? r.costs : { ...r.costs, total: sum([r.costs.commissions, r.costs.fees, r.costs.implicit]) };
+  const income =
+    r.income.received !== undefined && r.income.charges !== undefined
+      ? r.income
+      : { ...r.income, received: sum([r.income.dividends, r.income.interest]), charges: sum([r.income.borrowFees, r.income.marginInterest, r.income.shortDividends]) };
+  const fills = r.fills.map((f) =>
+    f.totalCost !== undefined && f.charges !== undefined
+      ? f
+      : { ...f, charges: D(f.commission).plus(f.fees).toFixed(2), totalCost: D(f.commission).plus(f.fees).plus(f.implicitCost).toFixed(2) },
+  );
+  return { ...r, costs, income, fills };
 }

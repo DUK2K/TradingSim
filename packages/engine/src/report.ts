@@ -45,7 +45,8 @@ export interface GameReport {
   performance: RiskMetrics;
   /** The benchmark the report compares against; excessReturn = your total return − its total return. */
   primaryBenchmark: { label: string; totalReturn: number; excessReturn: number } | null;
-  benchmarks: Array<{ label: string; available: boolean; reason?: string; totalReturn: number | null; maxDrawdown: number | null; sharpe: number | null; volatility: number | null }>;
+  /** excessReturn = your total return − the benchmark's. */
+  benchmarks: Array<{ label: string; available: boolean; reason?: string; totalReturn: number | null; excessReturn: number | null; maxDrawdown: number | null; sharpe: number | null; volatility: number | null }>;
   trades: TradeStats;
   bestTrades: Array<{ symbol: string; date: ISODate; pnl: number }>;
   worstTrades: Array<{ symbol: string; date: ISODate; pnl: number }>;
@@ -130,9 +131,9 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
   ).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   const benchRows = benchmarks.map((b) => {
-    if (!b.available || b.daily.length < 2) return { label: b.spec.label, available: false, reason: b.reason, totalReturn: null, maxDrawdown: null, sharpe: null, volatility: null };
+    if (!b.available || b.daily.length < 2) return { label: b.spec.label, available: false, reason: b.reason, totalReturn: null, excessReturn: null, maxDrawdown: null, sharpe: null, volatility: null };
     const m = riskMetrics(b.daily);
-    return { label: b.spec.label, available: true, totalReturn: m.totalReturn, maxDrawdown: m.maxDrawdown, sharpe: m.sharpe, volatility: m.volatility };
+    return { label: b.spec.label, available: true, totalReturn: m.totalReturn, excessReturn: perf.totalReturn - m.totalReturn, maxDrawdown: m.maxDrawdown, sharpe: m.sharpe, volatility: m.volatility };
   });
 
   // Strengths and weaknesses: observations about process and risk, not about luck.

@@ -39,10 +39,13 @@ export default function Markets() {
   const positions: any[] = state.data?.positions ?? [];
   const byId = useMemo(() => new Map(all.map((x) => [x.id, x])), [all]);
 
-  // The selection: what the player picked before, else the order panel's instrument, else the largest holding, else the largest company.
+  // The selection: an order being written (it must not be replaced by a blank one), else what the player
+  // picked before, else the largest holding, else the largest company. Picking an instrument here moves the
+  // order panel to it, so the two stay in step.
+  const known = (id?: string) => !!id && (byId.has(id) || id.includes('|'));
   const selId = useMemo(() => {
-    if (selected && (byId.has(selected) || selected.includes('|'))) return selected;
-    if (ticket?.instrumentId && byId.has(ticket.instrumentId)) return ticket.instrumentId;
+    if (known(ticket?.instrumentId)) return ticket!.instrumentId;
+    if (known(selected)) return selected;
     const held = [...positions].filter((p) => byId.has(p.id)).sort((a, b) => Number(b.marketValue) - Number(a.marketValue))[0];
     if (held) return held.id;
     return [...all].filter((x) => x.kind === 'stock' && x.status === 'active').sort((a, b) => (b.marketCap ?? 0) - (a.marketCap ?? 0))[0]?.id;
@@ -108,8 +111,8 @@ export default function Markets() {
         ) : (
           !canTrade && <section className="card c4"><p className="muted">{game!.status === 'active' ? 'This game is read-only (imported).' : 'This game has finished; orders can no longer be placed.'}</p></section>
         )}
-        <WatchCard all={all} positions={positions} watch={watch} selId={selId} onSelect={choose} />
-        <NextWeekCard state={state.data} />
+        <WatchCard all={all} positions={positions} watch={watch} selId={selId} onSelect={choose} stateError={state.error} onRetry={state.reload} />
+        <NextWeekCard state={state.data} stateError={state.error} onRetry={state.reload} />
         <MoversCard all={all} onSelect={choose} benchId={game!.dataset?.synthetic ? 'SYN:MKT' : 'US:SPY'} />
         <section className="card c12" id="screener" style={{ scrollMarginTop: 'calc(var(--header-h) + 12px)' }}>
           <Screener all={all} selId={selId} onSelect={choose} onTrade={canTrade ? trade : undefined} watch={watch} onWatch={(lists) => updateSettings({ watchlists: lists })} />
@@ -243,7 +246,7 @@ function InstrumentHero({ id, row, position, watch, onWatch }: { id: string; row
   );
 }
 
-function WatchCard({ all, positions, watch, selId, onSelect }: { all: any[]; positions: any[]; watch: Record<string, string[]>; selId?: string; onSelect: (id: string) => void }) {
+function WatchCard({ all, positions, watch, selId, onSelect, stateError, onRetry }: { all: any[]; positions: any[]; watch: Record<string, string[]>; selId?: string; onSelect: (id: string) => void; stateError?: Error; onRetry: () => void }) {
   const [tab, setTab] = useState<string>('holdings');
   const byId = new Map(all.map((x) => [x.id, x]));
   const ids = tab === 'holdings' ? positions.filter((p) => byId.has(p.id)).map((p) => p.id) : (watch[tab] ?? []).filter((id) => byId.has(id));
@@ -253,7 +256,9 @@ function WatchCard({ all, positions, watch, selId, onSelect }: { all: any[]; pos
       <CardHead icon={icon(I.star)} title="Watchlist">
         <Seg value={tab} onChange={setTab} options={tabs} label="List" />
       </CardHead>
-      {ids.length === 0 ? (
+      {tab === 'holdings' && stateError ? (
+        <ErrorBox error={stateError} onRetry={onRetry} />
+      ) : ids.length === 0 ? (
         <p className="muted small">{tab === 'holdings' ? 'You hold nothing yet. Pick an instrument in the screener to research or buy it.' : 'Add instruments with the star next to an instrument’s name.'}</p>
       ) : (
         <div className="rows">
@@ -275,7 +280,7 @@ function WatchCard({ all, positions, watch, selId, onSelect }: { all: any[]; pos
 }
 
 /** What happens next: the unplayed week, what is already scheduled, what is waiting, and how past weeks went. */
-function NextWeekCard({ state }: { state: any }) {
+function NextWeekCard({ state, stateError, onRetry }: { state: any; stateError?: Error; onRetry: () => void }) {
   const { game, refreshKey } = useApp();
   const next: string[] = game!.nextWeek ?? [];
   const cal = useAsync<any[]>(() => api.get(`/api/games/${game!.id}/calendar?days=10`), [game!.id, refreshKey]);
@@ -291,14 +296,17 @@ function NextWeekCard({ state }: { state: any }) {
   return (
     <section className="card c4" aria-label="Next week">
       <CardHead icon={icon(I.cal)} title="Next week">
-        <span className="badge status-working">{waiting} {waiting === 1 ? 'order' : 'orders'} waiting</span>
+        {state && <span className="badge status-working">{waiting} {waiting === 1 ? 'order' : 'orders'} waiting</span>}
       </CardHead>
+      {(stateError || cal.error || reviews.error) && (
+        <ErrorBox error={(stateError ?? cal.error ?? reviews.error)!} onRetry={() => { onRetry(); cal.reload(); reviews.reload(); }} />
+      )}
       <div className="row" style={{ flexWrap: 'nowrap', gap: 16 }}>
         <WeekRing played={played} total={total} active={game!.status === 'active'} />
         <div style={{ minWidth: 0 }}>
           <h3 style={{ margin: 0 }}>{game!.status !== 'active' ? 'The game has finished' : next.length ? `Week of ${fmtDate(next[0])}` : 'Next week'}</h3>
           <p className="small muted" style={{ margin: '4px 0 0' }}>
-            {game!.status !== 'active' ? 'See the report for how it went.' : `Prices for this week are unknown until you play it. Waiting orders are checked against each of its ${next.length || 'trading'} days.`}
+            {game!.status !== 'active' ? 'See the report for how it went.' : `Prices for this week are unknown until you play it. Waiting orders are checked on each trading day of it (exchange holidays are known in advance; unexpected closures are not).`}
           </p>
         </div>
       </div>

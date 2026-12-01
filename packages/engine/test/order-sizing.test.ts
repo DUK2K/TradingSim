@@ -57,4 +57,47 @@ describe('largest acceptable order (Max button)', () => {
     expect(p.positionWeightBefore).toBe('0.0000');
     expect(p.positionWeightAfter).toBe('0.2500'); // 25 × $100 of $10,000
   });
+
+  it('a sale of the whole position leaves 0 % whatever the execution price; half leaves half', () => {
+    const sim = Simulation.create(md, cfg());
+    sim.placeOrder({ ...base, quantity: '40' });
+    sim.advanceWeek();
+    // Both figures are valued at the same latest close, so they do not depend on the limit or the fill price.
+    const all = sim.previewOrder({ ...base, action: 'sell', type: 'limit', limitPrice: '110', quantity: '40' });
+    expect(Number(all.positionWeightBefore)).toBeGreaterThan(0);
+    expect(all.positionWeightAfter).toBe('0.0000');
+    const half = sim.previewOrder({ ...base, action: 'sell', quantity: '20' });
+    expect(Math.abs(Number(half.positionWeightAfter) * 2 - Number(half.positionWeightBefore))).toBeLessThanOrEqual(0.0001);
+  });
+
+  it('Max for a sale leaves out shares that cover a written call', () => {
+    const sim = Simulation.create(makeMarket(), cfg({ accountType: 'margin', allowShort: true, maxLeverage: 2, optionsLevel: 2, instrumentKinds: ['stock', 'etf', 'option'] }));
+    sim.placeOrder({ ...base, quantity: '150' });
+    sim.advanceWeek();
+    sim.placeOrder({ instrumentId: 'OPT|T:AAA|2018-03-16|C|105', action: 'short', type: 'market', quantity: '1', tif: 'day' });
+    sim.advanceWeek();
+    // One written call covers 100 shares, so 50 of the 150 can be sold.
+    const max = sim.maxOrderQuantity({ ...base, action: 'sell' });
+    expect(max).toEqual({ quantity: '50', limitedBy: 'rules' });
+    expect(refusal(() => sim.previewOrder({ ...base, action: 'sell', quantity: '50' }))).toBe('accepted');
+    expect(refusal(() => sim.previewOrder({ ...base, action: 'sell', quantity: '51' }))).not.toBe('accepted');
+  });
+
+  it('previews an option exercise: shares delivered, the strike amount, and shares a put would sell short', () => {
+    const sim = Simulation.create(makeMarket(), cfg({ accountType: 'margin', allowShort: true, maxLeverage: 2, optionsLevel: 2, instrumentKinds: ['stock', 'etf', 'option'] }));
+    sim.placeOrder({ instrumentId: 'OPT|T:AAA|2018-03-16|C|95', action: 'buy', type: 'market', quantity: '2', tif: 'day' });
+    sim.placeOrder({ instrumentId: 'OPT|T:AAA|2018-03-16|P|105', action: 'buy', type: 'market', quantity: '1', tif: 'day' });
+    sim.placeOrder({ ...base, quantity: '30' });
+    sim.advanceWeek();
+    // 2 calls × 100 shares at $95 = $19,000 to pay.
+    expect(sim.exercisePreview('OPT|T:AAA|2018-03-16|C|95', '2')).toEqual({ shares: '200', strikeAmount: '19000.00', underlyingHeld: '30', sharesShort: '0' });
+    // 1 put delivers 100 shares at $105; 30 are held, so 70 would be sold short.
+    expect(sim.exercisePreview('OPT|T:AAA|2018-03-16|P|105', '1')).toEqual({ shares: '100', strikeAmount: '10500.00', underlyingHeld: '30', sharesShort: '70' });
+  });
+
+  it('Max for closing orders is what validation accepts: nothing to cover, nothing to sell', () => {
+    const sim = Simulation.create(md, cfg());
+    expect(sim.maxOrderQuantity({ ...base, action: 'sell' })).toEqual({ quantity: '0', limitedBy: 'position' });
+    expect(sim.maxOrderQuantity({ ...base, action: 'cover' })).toEqual({ quantity: '0', limitedBy: 'position' });
+  });
 });
