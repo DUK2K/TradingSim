@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api, enc } from '../api';
 import { PayoffChart } from '../components/charts';
 import { Term } from '../components/Term';
-import { Badge, Card, DataTable, ErrorBox, Loading, Tabs, useAsync } from '../components/ui';
+import { Badge, Card, CloseIcon, DataTable, ErrorBox, Loading, Tabs, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { fmtDate, money, n, pct, price } from '../format';
 
@@ -68,13 +68,13 @@ export default function Derivatives() {
               <p className="small muted" style={{ padding: '6px 14px' }}>Prices per share; one contract = 100 shares. {chain.data.notes.join(' ')} Learn: <Term id="covered-call">covered calls</Term>, <Term id="protective-put">protective puts</Term>, <Term id="cash-secured-put">cash-secured puts</Term>, <Term id="spread-options">spreads</Term>, <Term id="assignment">assignment</Term>.</p>
             </Card>
           )}
-          <Card title="Strategy payoff at expiration" actions={legs.length > 0 && <button className="small" onClick={() => setLegs([])}>Clear</button>}>
+          <Card title="Strategy payoff at expiration" icon="chart" actions={legs.length > 0 && <button className="small" onClick={() => setLegs([])}>Clear</button>}>
             {legs.length === 0 ? <p className="muted">Add legs with “+” in the chain to see the payoff, maximum profit and loss and break-even prices. Toggle a leg between long and short below.</p> : (
               <div className="grid g3">
                 <div>
                   <table><tbody>{legs.map((l, i) => (
                     <tr key={i}><td className="small">{l.label}</td><td className="num small">@ {price(l.entryPrice)}</td>
-                      <td><button className="small" onClick={() => setLegs((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: -x.quantity, label: x.label.replace(x.quantity > 0 ? 'Long' : 'Short', x.quantity > 0 ? 'Short' : 'Long') } : x)))}>flip</button> <button className="small" onClick={() => setLegs((ls) => ls.filter((_, j) => j !== i))}>✕</button></td></tr>
+                      <td><button className="small" onClick={() => setLegs((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: -x.quantity, label: x.label.replace(x.quantity > 0 ? 'Long' : 'Short', x.quantity > 0 ? 'Short' : 'Long') } : x)))}>flip</button> <button className="small ghost icon-btn" aria-label={`Remove leg ${i + 1}`} title="Remove" onClick={() => setLegs((ls) => ls.filter((_, j) => j !== i))}><CloseIcon /></button></td></tr>
                   ))}</tbody></table>
                   {payoff && (
                     <dl className="kv-list small" style={{ marginTop: 8 }}>
@@ -91,7 +91,7 @@ export default function Derivatives() {
         </>
       )}
       {tab === 'futures' && (futures.loading ? <Loading /> : futures.error ? <ErrorBox error={futures.error} /> : futures.data && (
-        <Card flush title={<>Equity index <Term id="future">futures</Term></>}>
+        <Card flush icon="layers" title={<>Equity index <Term id="future">futures</Term></>}>
           <DataTable rows={futures.data.contracts} empty="No index data in this dataset for synthetic futures." columns={[
             { key: 'c', label: 'Contract', render: (f: any) => <><b>{f.code}</b> <span className="small muted">{f.name}</span></> },
             { key: 'e', label: 'Expires', render: (f: any) => fmtDate(f.expiry) },

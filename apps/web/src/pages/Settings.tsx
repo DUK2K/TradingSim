@@ -31,7 +31,7 @@ export default function Settings() {
     <div className="col">
       <h1>Settings and saves</h1>
       <div className="grid g2">
-        <Card title="Display">
+        <Card title="Display" icon="gear">
           <div className="col tight" style={{ marginBottom: 14 }}>
             <span className="muted">Amount of detail</span>
             <ModeSwitch />
@@ -43,7 +43,7 @@ export default function Settings() {
           <p className="small muted" style={{ marginTop: 8 }}>Hints explain concepts, why they matter and their limitations. They never suggest trades.</p>
         </Card>
         {game && (
-          <Card title="Export this game">
+          <Card title="Export this game" icon="download">
             <div className="col">
               <ExportLink className="btn" url={`/api/games/${game.id}/export?format=json`}>Complete session log (JSON, versioned)</ExportLink>
               <div className="row">
@@ -58,19 +58,19 @@ export default function Settings() {
           </Card>
         )}
       </div>
-      <Card title="About and licences">
+      <Card title="About and licences" icon="book">
         <p className="small">TradingSim is an educational simulator. Nothing in it is investment advice, and results in a simulation say little about real-world skill.</p>
         <p className="small">Charts: TradingView Lightweight Charts™, Copyright © TradingView, Inc. — <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">tradingview.com</a> (Apache-2.0). Other open-source components and their licence texts: <a href="./third-party-licenses.txt" target="_blank" rel="noreferrer">third-party-licenses.txt</a>.</p>
         <p className="small muted">Market data are built on this computer from the provider you chose and are subject to that provider's terms; see <code>DATA_SOURCES.md</code>.</p>
       </Card>
       {standalone && (
-        <Card title="Where your games are saved">
+        <Card title="Where your games are saved" icon="save">
           <p className="small">This is the browser version: the simulation runs in this page and saves profiles and games in this browser's storage, on this device only. Clearing this site's data (or using a private window) removes them, and they do not follow you to another browser or device.</p>
           <p className="small muted">To keep a game safe or continue it elsewhere, export its session log (above) and import it on the Compare players page, here or in the desktop version. Build {__BUILD_ID__}.</p>
         </Card>
       )}
       {game && (
-        <Card title="Save slots" actions={<><input placeholder="Slot name" value={name} onChange={(e) => setName(e.target.value)} /><button className="primary small" onClick={save}>Save now</button></>}>
+        <Card title="Save slots" icon="save" actions={<><input placeholder="Slot name" value={name} onChange={(e) => setName(e.target.value)} /><button className="primary small" onClick={save}>Save now</button></>}>
           {err && <ErrorBox error={err} />}
           <p className="small muted">The game is saved automatically after every action. Loading a slot starts a new game that continues from that point; the original game is not changed.</p>
           <DataTable rows={saves.data ?? []} columns={[

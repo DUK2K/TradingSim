@@ -72,13 +72,13 @@ export default function Journal() {
             </div>
           )}
           {stats?.calibration?.length > 0 && (
-            <Card title="Calibration">
+            <Card title="Calibration" icon="target">
               <table><thead><tr><th>Stated confidence</th><th className="num">Predictions</th><th className="num">Mean confidence</th><th className="num">Actually right</th></tr></thead>
                 <tbody>{stats.calibration.map((c: any) => <tr key={c.bucket}><td>{c.bucket}</td><td className="num">{c.count}</td><td className="num">{pct(c.meanConfidence, 0, false)}</td><td className="num">{pct(c.accuracy, 0, false)}</td></tr>)}</tbody></table>
               <p className="small muted">Well calibrated forecasts are right about as often as their stated confidence. Direction is judged with a neutral band of ±1 % × √(weeks).</p>
             </Card>
           )}
-          <Card title="Predictions" flush>
+          <Card title="Predictions" icon="flag" flush>
             <DataTable rows={[...data.data.predictions].reverse()} empty="No predictions yet." columns={[
               { key: 'd', label: 'Made', render: (x: any) => fmtDate(x.date) },
               { key: 'i', label: 'Instrument', render: (x: any) => <b>{symbol(x.instrumentId)}</b> },
@@ -87,7 +87,7 @@ export default function Journal() {
               { key: 'o', label: 'Outcome', render: (x: any) => x.outcome ? <span className="small"><b className={x.outcome.directionCorrect ? 'pos' : 'neg'}>{x.outcome.directionCorrect ? 'Right' : 'Wrong'}</b> · moved {n(x.outcome.realizedMovePct, 1)} %{x.outcome.targetReached !== undefined ? ` · target ${x.outcome.targetReached ? `hit ${fmtDate(x.outcome.targetReachedDate)}` : 'not reached'}` : ''} · Brier {x.outcome.brier}</span> : <span className="muted small">open until week {x.weekIndex + x.horizonWeeks}</span> },
             ]} />
           </Card>
-          <Card title="Journal entries">
+          <Card title="Journal entries" icon="book">
             {data.data.entries.length === 0 ? <p className="muted">No entries yet. Writing down a hypothesis, the risks and an exit plan before trading makes it possible to learn from outcomes.</p> : [...data.data.entries].reverse().map((e: any) => (
               <div key={e.id} className="news-item">
                 <div className="meta"><span>{fmtDate(e.date)}</span><span className="mono">{e.id}</span>{e.instrumentId && <span className="pill">{symbol(e.instrumentId)}</span>}{e.revises && <Badge kind="educational_summary">revision of {e.revises}</Badge>}<span className="mono small" title="Content hash">#{e.hash.slice(0, 10)}</span></div>
@@ -108,7 +108,7 @@ export default function Journal() {
         </>
       )}
       {tab === 'new' && (
-        <Card title={revising ? `Revise ${revising.id} (the original stays unchanged)` : 'New journal entry'}>
+        <Card title={revising ? `Revise ${revising.id} (the original stays unchanged)` : 'New journal entry'} icon="pen">
           <div className="grid g3">
             <label className="field span2">Title<input value={f.title ?? ''} onChange={set('title')} /></label>
             <label className="field">Instrument<select value={f.instrumentId ?? ''} onChange={set('instrumentId')}><option value="">(none)</option>{insts.data?.filter((i) => i.status === 'active').map((i) => <option key={i.id} value={i.id}>{i.symbol} — {i.name}</option>)}</select></label>
@@ -128,7 +128,7 @@ export default function Journal() {
         </Card>
       )}
       {tab === 'predict' && (
-        <Card title="New prediction">
+        <Card title="New prediction" icon="target">
           <div className="grid g4">
             <label className="field span2">Instrument<select value={p.instrumentId ?? ''} onChange={(e) => setP({ ...p, instrumentId: e.target.value })}><option value="">Choose…</option>{insts.data?.filter((i) => i.status === 'active').map((i) => <option key={i.id} value={i.id}>{i.symbol} — {i.name}</option>)}</select></label>
             <label className="field">Direction<select value={p.direction} onChange={(e) => setP({ ...p, direction: e.target.value })}><option value="up">Up</option><option value="down">Down</option><option value="flat">Flat</option></select></label>

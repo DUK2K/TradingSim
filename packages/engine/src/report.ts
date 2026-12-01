@@ -19,6 +19,7 @@ import {
 import type { BenchmarkResult } from './benchmarks.js';
 import type { ISODate } from './dates.js';
 import { predictionStats, type PredictionStats } from './journal.js';
+import { D } from './decimal.js';
 import { ACCT, balance } from './ledger.js';
 import type { Simulation } from './simulation.js';
 import type { Fill, NewsEvent } from './types.js';
@@ -39,14 +40,19 @@ export interface GameReport {
   finishReason?: string;
   startingCapital: number;
   endingEquity: number;
+  /** endingEquity − startingCapital. */
+  gain: number;
   performance: RiskMetrics;
+  /** The benchmark the report compares against; excessReturn = your total return − its total return. */
+  primaryBenchmark: { label: string; totalReturn: number; excessReturn: number } | null;
   benchmarks: Array<{ label: string; available: boolean; reason?: string; totalReturn: number | null; maxDrawdown: number | null; sharpe: number | null; volatility: number | null }>;
   trades: TradeStats;
   bestTrades: Array<{ symbol: string; date: ISODate; pnl: number }>;
   worstTrades: Array<{ symbol: string; date: ISODate; pnl: number }>;
   attribution: { instrument: AttributionRow[]; sector: AttributionRow[]; assetClass: AttributionRow[] };
   costs: CostStats;
-  income: { dividends: number; interest: number; borrowFees: number; marginInterest: number; shortDividends: number };
+  /** received = dividends + interest; charges = borrow fees + margin interest + dividends owed on shorts. */
+  income: { dividends: number; interest: number; borrowFees: number; marginInterest: number; shortDividends: number; received: number; charges: number };
   exposure: ExposureStats;
   allocationHistory: Array<{ date: ISODate; cash: number; long: number; short: number; options: number }>;
   predictions: PredictionStats;
@@ -81,6 +87,8 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
     borrowFees: Number(balance(L, ACCT.borrow)),
     marginInterest: Number(balance(L, ACCT.marginInterest)),
     shortDividends: Number(balance(L, ACCT.shortDividends)),
+    received: balance(L, ACCT.dividends).plus(balance(L, ACCT.interest)).negated().toNumber(),
+    charges: balance(L, ACCT.borrow).plus(balance(L, ACCT.marginInterest)).plus(balance(L, ACCT.shortDividends)).toNumber(),
   };
   const costs = costStats(st.fills.filter((f) => f.source !== 'system'), daily);
   const exposure = exposureStats(daily);
@@ -214,7 +222,9 @@ export function buildReport(sim: Simulation, benchmarks: BenchmarkResult[], prim
     finishReason: st.finishReason,
     startingCapital: Number(sim.config.startingCapital),
     endingEquity: end ? Number(end.equity) : Number(sim.config.startingCapital),
+    gain: end ? D(end.equity).minus(sim.config.startingCapital).toNumber() : 0,
     performance: perf,
+    primaryBenchmark: primary ? { label: primary.spec.label, totalReturn: riskMetrics(primary.daily).totalReturn, excessReturn: relRet } : null,
     benchmarks: benchRows,
     trades,
     bestTrades: sortedTrades.filter((t) => t.pnl > 0).slice(0, 5),

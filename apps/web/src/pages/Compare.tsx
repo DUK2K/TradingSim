@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { LineChart } from '../components/charts';
-import { Badge, Card, DataTable, ErrorBox, useAsync } from '../components/ui';
+import { Badge, Card, CloseIcon, DataTable, ErrorBox, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { money, n, pct } from '../format';
 
@@ -48,12 +48,12 @@ export default function Compare() {
     <div className="col">
       <div className="page-title"><h1>Compare players</h1><span className="small muted">Load exported session logs (JSON) from other players or pick your own games.</span></div>
       <div className="grid g2">
-        <Card title="Session log files">
+        <Card title="Session log files" icon="download">
           <input type="file" accept="application/json,.json" multiple onChange={(e) => readFiles(e.target.files)} />
-          <ul className="small">{logs.map((l, i) => <li key={i}>{l.player?.name ?? 'Player'} — {l.config?.title ?? 'unknown'} <button className="small" onClick={() => importOne(l)}>Import as game</button> <button className="small ghost" onClick={() => setLogs((x) => x.filter((_, j) => j !== i))}>✕</button></li>)}</ul>
+          <ul className="small">{logs.map((l, i) => <li key={i}>{l.player?.name ?? 'Player'} — {l.config?.title ?? 'unknown'} <button className="small" onClick={() => importOne(l)}>Import as game</button> <button className="small ghost icon-btn" aria-label={`Remove ${l.player?.name ?? 'player'}’s log`} title="Remove" onClick={() => setLogs((x) => x.filter((_, j) => j !== i))}><CloseIcon /></button></li>)}</ul>
           {importMsg && <div className="banner small">{importMsg}</div>}
         </Card>
-        <Card title="Your games">
+        <Card title="Your games" icon="list">
           {(games.data ?? []).map((g) => (
             <label key={g.id} className="check" style={{ display: 'flex' }}>
               <input type="checkbox" checked={picked.includes(g.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, g.id] : p.filter((x) => x !== g.id)))} /> {g.title} <span className="muted small">week {g.weekIndex} · rules {g.rulesHash}</span>
@@ -66,10 +66,10 @@ export default function Compare() {
       {result && (
         <>
           <div className={`banner ${result.rankable ? '' : 'warn'}`}>{result.rankingNote}</div>
-          <Card title="Equity curves">
-            <LineChart height={280} series={result.rows.filter((r: any) => r.equity).map((r: any, i: number) => ({ label: r.label, color: COLORS[i % COLORS.length], data: r.equity.map((x: any) => ({ time: x.date, value: x.equity })) }))} />
+          <Card title="Equity curves" icon="chart">
+            <LineChart money height={280} series={result.rows.filter((r: any) => r.equity).map((r: any, i: number) => ({ label: r.label, color: COLORS[i % COLORS.length], data: r.equity.map((x: any) => ({ time: x.date, value: x.equity })) }))} />
           </Card>
-          <Card flush title="Side by side">
+          <Card flush title="Side by side" icon="users">
             <DataTable rows={result.rows} columns={[
               { key: 'l', label: 'Session', render: (r: any) => <><b>{r.label}</b> {r.verified ? <Badge kind="data_derived">verified by replay</Badge> : <Badge kind="educational_summary">not verified</Badge>}{r.reason && <div className="small muted">{r.reason}</div>}</> },
               { key: 'rh', label: 'Rules', render: (r: any) => <span className="mono small">{r.rulesHash ?? '—'}</span> },

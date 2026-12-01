@@ -16,15 +16,16 @@ export default function Report() {
   if (r.loading && !r.data) return <Loading label="Building report…" />;
   if (r.error) return <ErrorBox error={r.error} />;
   const d = r.data;
-  const change = d.endingEquity - d.startingCapital;
+  // Every figure here comes from the report the engine builds; this page only words and formats it.
+  const change = d.gain as number;
   const ret = d.performance.totalReturn as number;
-  const primary = d.benchmarks.find((b: any) => b.available && b.totalReturn !== null && /S&P 500/.test(b.label)) ?? d.benchmarks.find((b: any) => b.available && b.totalReturn !== null);
+  const primary = d.primaryBenchmark;
   const cash = d.benchmarks.find((b: any) => /^Cash/.test(b.label) && b.available);
-  const diff = primary ? ret - primary.totalReturn : null;
+  const diff = primary ? (primary.excessReturn as number) : null;
   const finished = game!.status !== 'active';
   const costs = d.costs.total as number;
-  const income = d.income.dividends + d.income.interest;
-  const charges = d.income.borrowFees + d.income.marginInterest + d.income.shortDividends;
+  const income = d.income.received as number;
+  const charges = d.income.charges as number;
   const tr = d.trades;
 
   // Factual statements only: what happened, never why.
@@ -40,7 +41,7 @@ export default function Report() {
 
   const details = (
     <>
-      <Section title="Return and risk statistics" aside={<Term id="sharpe">How to read these</Term>}>
+      <Section className="card" title="Return and risk statistics" aside={<Term id="sharpe">How to read these</Term>}>
         {d.performance.warnings.length > 0 && <p className="note">{d.performance.warnings.join(' ')}</p>}
         <MetricsGrid m={d.performance} />
         <h3 style={{ marginTop: 20 }}>All benchmarks</h3>
@@ -57,14 +58,14 @@ export default function Report() {
         </div>
       </Section>
 
-      <Section title="Where gains and losses came from">
+      <Section className="card" title="Where gains and losses came from">
         <div className="grid g2">
           <div className="plain"><h3>By holding</h3><BarsH rows={d.attribution.instrument.slice(0, 10).map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => signedMoney(v, 0)} /></div>
           <div className="plain"><h3>By sector</h3><BarsH rows={d.attribution.sector.map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => signedMoney(v, 0)} /></div>
         </div>
       </Section>
 
-      <Section title="Risk and exposure">
+      <Section className="card" title="Risk and exposure">
         <div className="grid g3">
           <dl className="kv-list">
             <dt>Average share held in cash</dt><dd>{pct(d.exposure.averageCashWeight, 0, false)}</dd>
@@ -73,7 +74,7 @@ export default function Report() {
             <dt>Largest holding at the end</dt><dd>{pct(d.exposure.latestMaxWeight, 0, false)}</dd>
           </dl>
           <div className="span2">
-            <LineChart height={200} series={[
+            <LineChart money height={200} series={[
               { label: 'Invested (long)', color: 'var(--pos)', data: d.allocationHistory.map((x: any) => ({ time: x.date, value: x.long })) },
               { label: 'Cash', color: 'var(--text-3)', data: d.allocationHistory.map((x: any) => ({ time: x.date, value: x.cash })) },
               { label: 'Short', color: 'var(--neg)', data: d.allocationHistory.map((x: any) => ({ time: x.date, value: x.short })) },
@@ -89,7 +90,7 @@ export default function Report() {
         )}
       </Section>
 
-      <Section title="Your decisions">
+      <Section className="card" title="Your decisions">
         {tr.smallSample && tr.closedTrades > 0 && <p className="note">Fewer than 10 closed trades: these trade statistics are a small sample.</p>}
         <div className="grid g3">
           <div className="plain">
@@ -116,7 +117,7 @@ export default function Report() {
         </div>
       </Section>
 
-      <Section title={`Educational score: ${d.score.total} / 100`}>
+      <Section className="card" title={`Educational score: ${d.score.total} / 100`}>
         <p className="note">{d.score.disclaimer}</p>
         <div className="table-wrap">
           <table><thead><tr><th>Component</th><th className="num">Score</th><th className="num">Weight</th><th>How it is computed</th></tr></thead>
@@ -133,7 +134,7 @@ export default function Report() {
         sub={<>{d.title} · {fmtDate(d.from)} – {fmtDate(d.to)} · {d.weeks} weeks{finished && d.finishReason ? ` · ${d.finishReason}` : ''}{!finished ? ' · the game is still running' : ''}</>}
       />
 
-      <div className="card">
+      <div className="card glow">
         <div className="outcome">
           <div>
             <div className="muted">{finished ? 'Ending portfolio value' : 'Portfolio value now'}</div>
@@ -164,7 +165,7 @@ export default function Report() {
         </div>
       </div>
 
-      <Section title="Summary">
+      <Section className="card" title="Summary">
         <ul className="lead" style={{ paddingLeft: 20 }}>
           {summary.map((s) => <li key={s} style={{ marginBottom: 4 }}>{s}</li>)}
         </ul>
@@ -172,14 +173,14 @@ export default function Report() {
       </Section>
 
       {easy ? (
-        <Section>
+        <Section className="card">
           <More label="Show detailed statistics, risk and trade analysis">{details}</More>
         </Section>
       ) : (
         details
       )}
 
-      <Section title="Export" className="no-print">
+      <Section className="card no-print" title="Export">
         <div className="row small">
           <ExportLink url={`/api/games/${game!.id}/export?format=json`}>Session log (JSON)</ExportLink>
           <span aria-hidden className="faint">·</span>

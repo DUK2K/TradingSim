@@ -121,7 +121,7 @@ export default function Home() {
           )}
         </Section>
       )}
-      <Section title="Players" className="no-print">
+      <Section title="Players" className="card no-print">
         <details className="more">
           <summary>Add another player</summary>
           <div className="row more-body">
