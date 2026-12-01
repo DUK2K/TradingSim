@@ -278,6 +278,8 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
       return new RawReply(400, { error: { code: err.code ?? 'invalid_order', message: p.text(err.message), details: err.details } });
     }
   });
+  /** Optional `?expectWeek=N`: refuse the command if the game is no longer at week N (stale screen, repeated click). */
+  const expectWeek = (req: ApiRequest) => (req.query.expectWeek !== undefined && /^\d+$/.test(req.query.expectWeek) ? Number(req.query.expectWeek) : undefined);
   const cmd = (type: CommandType) => (req: ApiRequest) => {
     const { p } = ctx(req);
     const result = games.command(req.params.id, type, req.body, (sim) => {
@@ -301,7 +303,7 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
         default:
           throw new GameError(400, 'invalid', 'Unsupported command');
       }
-    });
+    }, { expectWeek: expectWeek(req) });
     return out(p, result);
   };
   post('/api/games/:id/orders', cmd('placeOrder'));
@@ -311,7 +313,7 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
   post('/api/games/:id/predictions', cmd('predict'));
   post('/api/games/:id/exercise', cmd('exercise'));
   post('/api/games/:id/advance', (req) => {
-    const review = games.advance(req.params.id);
+    const review = games.advance(req.params.id, expectWeek(req));
     const { p } = ctx(req);
     return out(p, review);
   });

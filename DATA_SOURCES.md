@@ -42,10 +42,18 @@ on 429/5xx, and every raw response is cached under `data/cache/` so a rebuild
 does not re-download. Behind an HTTP proxy, set `NODE_USE_ENV_PROXY=1` so
 Node's built-in `fetch` honours `HTTPS_PROXY`.
 
-**Development status.** The FRED and SEC adapters were run against the live
-services while building TradingSim. The Yahoo, Tiingo and Stooq adapters are
-tested against fixture files in their documented response formats but were not
-run against the live services in the development environment.
+**Development status (verified 1 December 2026).**
+- **Yahoo:** exercised live. A dataset of 13 stocks and ETFs (2019–2024) built cleanly. Checks passed:
+  - 1,510 sessions, matching the NYSE calendar
+  - correct un-adjusted prices and dividends
+  - splits on the right dates
+  - a 156-week game reconciled every week and replayed exactly
+  - S&P 500 and Nasdaq-100 benchmark returns match published 2020–22 figures
+- **FRED keyless CSV:** exercised live.
+- **FRED API (vintages):** not exercised live, because no API key was available. Paging through long vintage histories is tested offline.
+- **SEC EDGAR:** needs a `SEC_USER_AGENT` with the player's own contact address, so it was not exercised during this check.
+- **Tiingo:** not exercised live, because no key was available.
+- **Stooq:** its download URL now returns a JavaScript bot-verification page instead of data, so `--provider stooq` cannot work unattended. It is kept only for CSV files downloaded manually; TradingSim does not try to get around the check.
 
 ## 3. What each dataset contains
 
@@ -56,6 +64,10 @@ run against the live services in the development environment.
   `raw = adjusted × Π(split ratios with ex-date after the bar)`. Volumes and
   dividend amounts are un-adjusted the same way. Prices are rounded to 4
   decimals after un-adjustment.
+- **Spin-offs reported as splits.** Yahoo encodes some spin-offs as split factors (for example GE HealthCare: 1281-for-1000 on 2023-01-04).
+  - The builder recognises them (large, nearly-equal factors), stores them as *distribution adjustments* and lists them in the coverage notes.
+  - The engine applies them with split mechanics, so the holder's value is preserved, but the distributed company's shares are not modelled. The player sees "share adjustment for a spin-off", never "split".
+  - `data:validate` warns about any such record.
 - Dividends: ex-date and amount. Pay dates are not provided by these sources
   and are estimated (SIMULATION_RULES.md §7).
 - Delistings and mergers: recorded in the curated universe file with dates and
@@ -84,6 +96,12 @@ run against the live services in the development environment.
 | VIX | `VIXCLS` | Market series (copyrighted, local use only) |
 | Consumer sentiment | `UMCSENT` | Revised + lag (copyrighted, local use only) |
 | Manufacturing survey | `GACDFSA066MSFRBPHI` (Philadelphia Fed) | Revised + lag |
+
+**Reconstructed observations.** Each observation records whether it is a reconstruction (`estimated`). An observation is flagged when its release date is modelled rather than recorded:
+- every revisable value fetched without vintages;
+- with vintages, the first vintage of periods older than ALFRED's archive, whose value may already be revised.
+
+Flagged values are labelled in the Economy page and in derived release notices. That page can hide them ("Only values with a recorded original release"). They never affect trading: the engine uses only market series (rates, yields, VIX), which are not revised.
 
 **Modelled publication lags** (used only without FRED vintages): payrolls and
 unemployment – first Friday after the month; CPI – 15th of the following month;

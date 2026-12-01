@@ -16,6 +16,18 @@ import type {
 import { Db } from './sqlite.js';
 import { DATASET_DDL, DATASET_SCHEMA_VERSION } from './schema.js';
 
+/** Marker stored in `corporate_actions.details` for split records that are really spin-off adjustments. */
+export const DISTRIBUTION_ADJUSTMENT = 'distribution-adjustment';
+
+/**
+ * Real splits use small whole-number ratios (2-for-1, 3-for-2, 1-for-8). Providers
+ * encode spin-offs as "splits" with large, nearly-equal factors such as 1000:1281.
+ */
+export function isDistributionAdjustment(ratioFrom: number, ratioTo: number): boolean {
+  const r = ratioTo / ratioFrom;
+  return Math.max(ratioFrom, ratioTo) >= 100 && r > 0.5 && r < 2;
+}
+
 export class DatasetWriter {
   private db: Db;
   private tmpPath: string;
@@ -65,7 +77,7 @@ export class DatasetWriter {
           a.type === 'cash_dividend' ? a.amount : null,
           a.type === 'delisting' ? a.reason : null,
           a.type === 'delisting' && a.terms ? JSON.stringify(a.terms) : null,
-          a.type === 'delisting' ? (a.details ?? null) : null,
+          a.type === 'delisting' ? (a.details ?? null) : a.type === 'split' && a.distribution ? DISTRIBUTION_ADJUSTMENT : null,
           a.source ?? null,
         );
       }
@@ -80,9 +92,9 @@ export class DatasetWriter {
   }
 
   observations(list: SeriesObservation[]) {
-    const st = this.db.prepare('INSERT OR REPLACE INTO series_observations (series_id, period, available_date, value) VALUES (?,?,?,?)');
+    const st = this.db.prepare('INSERT OR REPLACE INTO series_observations (series_id, period, available_date, value, estimated) VALUES (?,?,?,?,?)');
     this.db.transaction(() => {
-      for (const o of list) st.run(o.seriesId, o.period, o.availableDate, o.value);
+      for (const o of list) st.run(o.seriesId, o.period, o.availableDate, o.value, o.estimated ? 1 : 0);
     });
   }
 

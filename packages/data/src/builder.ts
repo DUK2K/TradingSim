@@ -28,6 +28,7 @@ import type { PriceProvider } from './providers/types.js';
 import { yahooProvider } from './providers/yahoo.js';
 import { UNIVERSE, instrumentIdFor, type UniverseEntry } from './universe.js';
 import { DatasetWriter } from './writer.js';
+import { isDistributionAdjustment } from './writer.js';
 
 export interface BuildOptions {
   id: string;
@@ -75,6 +76,12 @@ export async function buildHistoricalDataset(opts: BuildOptions): Promise<{ path
   const provider = makeProvider(opts);
   const entries = opts.symbols ? UNIVERSE.filter((e) => opts.symbols!.includes(e.symbol)) : UNIVERSE;
   const notes: string[] = [];
+  for (const s of opts.symbols ?? []) {
+    if (!UNIVERSE.some((e) => e.symbol === s)) {
+      notes.push(`${s}: not in the curated universe (packages/data/src/universe.ts), so it was not fetched. Add it there with its type and sector to include it.`);
+      log(`  ${s}: not in the curated universe; skipped`);
+    }
+  }
   const instruments: Instrument[] = [];
   const barsById = new Map<string, Awaited<ReturnType<PriceProvider['fetch']>>>();
   const actions: CorporateAction[] = [];
@@ -120,7 +127,11 @@ export async function buildHistoricalDataset(opts: BuildOptions): Promise<{ path
       description: e.description,
       attrs: { capBucket: e.cap, indexProduct: !!e.indexProduct, notes: hist.notes },
     });
-    for (const s of hist.splits) actions.push({ id: `${id}-split-${s.exDate}`, instrumentId: id, type: 'split', exDate: s.exDate, ratioFrom: s.ratioFrom, ratioTo: s.ratioTo, source: hist.source });
+    for (const s of hist.splits) {
+      const distribution = isDistributionAdjustment(s.ratioFrom, s.ratioTo);
+      if (distribution) notes.push(`${e.symbol} ${s.exDate}: ${provider.name} reports a ${s.ratioTo}-for-${s.ratioFrom} "split", which is a price adjustment for a spin-off or special distribution. It is applied as extra ${e.symbol} shares of equal value; the distributed company's shares are not modelled.`);
+      actions.push({ id: `${id}-split-${s.exDate}`, instrumentId: id, type: 'split', exDate: s.exDate, ratioFrom: s.ratioFrom, ratioTo: s.ratioTo, ...(distribution ? { distribution: true } : {}), source: hist.source });
+    }
     for (const d of hist.dividends) actions.push({ id: `${id}-div-${d.exDate}`, instrumentId: id, type: 'cash_dividend', exDate: d.exDate, amount: d.amount, payDate: d.payDate, source: hist.source });
   }
   const ids = new Set(instruments.map((x) => x.id));

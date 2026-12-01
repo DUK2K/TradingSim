@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, api, enc } from '../api';
+import { ApiError, api, enc, gameCmd } from '../api';
 import { useApp, type TicketDraft } from '../context';
 import { fmtDate, money, price, qty as fmtQty } from '../format';
 import { Term } from './Term';
@@ -172,7 +172,7 @@ export function OrderTicket() {
     setBusy(true);
     setSubmitError(undefined);
     try {
-      const r = await api.post(`/api/games/${game.id}/orders`, spec());
+      const r = await api.post(gameCmd(game, 'orders'), spec());
       setDone(r);
       refresh();
     } catch (e) {

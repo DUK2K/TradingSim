@@ -266,3 +266,44 @@ describe('export, import, verification and comparison', () => {
     expect(st.weekIndex).toBe(1);
   });
 });
+
+describe('command safety', () => {
+  it('refuses commands from a stale screen and a repeated Play week', async () => {
+    const id = await newGame();
+    expect((await json('POST', `/api/games/${id}/advance?expectWeek=0`)).status).toBe(200);
+    const again = await json('POST', `/api/games/${id}/advance?expectWeek=0`);
+    expect(again.status).toBe(409);
+    expect(again.body.error.code).toBe('stale');
+    const order = { instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '1', tif: 'day' };
+    expect((await json('POST', `/api/games/${id}/orders?expectWeek=0`, order)).status).toBe(409);
+    expect((await json('POST', `/api/games/${id}/orders?expectWeek=1`, order)).status).toBe(200);
+    const st = (await json('GET', `/api/games/${id}/state`)).body;
+    expect(st.weekIndex).toBe(1);
+    expect((await json('GET', `/api/games/${id}/orders`)).body.filter((o: { status: string }) => o.status === 'working')).toHaveLength(1);
+  });
+
+  it('persists nothing when saving fails, and the next attempt gives the same result as a clean run', async () => {
+    const store = new UserStore(':memory:');
+    const datasets = new DatasetRegistry(dir);
+    const games = new GameManager(store, datasets);
+    store.db.run("INSERT INTO profiles (id, name, created_at, settings) VALUES ('p1', 'T', '2026-01-01', '{}')");
+    const input = { profileId: 'p1', datasetId: 'synthetic-training', preset: 'standard' as const, mode: 'replay' as const, startDate: '2007-07-02', duration: '1y' as const, mystery: false };
+    const a = games.create(input);
+    const b = games.create(input);
+    for (const g of [a, b]) games.command(g.id, 'placeOrder', {}, (sim) => sim.placeOrder({ instrumentId: 'SYN:MKT', action: 'buy', type: 'market', quantity: '10', tif: 'day' }));
+    // Make the review write fail inside the save transaction for game A.
+    store.db.run('ALTER TABLE game_reviews RENAME TO game_reviews_off');
+    expect(() => games.advance(a.id)).toThrow();
+    store.db.run('ALTER TABLE game_reviews_off RENAME TO game_reviews');
+    const row = store.db.get<{ week_index: number }>('SELECT week_index FROM games WHERE id = ?', a.id)!;
+    expect(row.week_index).toBe(0);
+    expect(games.load(a.id).sim.state.weekIndex).toBe(0); // rebuilt from the log, not the half-saved copy
+    games.advance(a.id);
+    games.advance(b.id);
+    const [simA, simB] = [games.load(a.id).sim, games.load(b.id).sim];
+    expect(simA.state.weekIndex).toBe(1);
+    expect(simA.state.fills.map((f) => f.price.toString())).toEqual(simB.state.fills.map((f) => f.price.toString()));
+    expect(simA.account().equity.toString()).toBe(simB.account().equity.toString());
+    expect(games.reviewIndex(a.id)).toHaveLength(1);
+  });
+});

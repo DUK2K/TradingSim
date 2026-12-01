@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, enc } from '../api';
+import { api, enc, gameCmd } from '../api';
 import { BarsH } from '../components/charts';
 import { Term } from '../components/Term';
 import { Badge, Card, DataTable, ErrorBox, Figure, Figures, Loading, Modal, PageHead, Stat, Tabs, useAsync } from '../components/ui';
@@ -28,7 +28,7 @@ export default function Portfolio() {
   const cancel = async (id: string) => {
     setErr(undefined);
     try {
-      await api.del(`/api/games/${game!.id}/orders/${id}`);
+      await api.del(gameCmd(game!, `orders/${id}`));
       refresh();
     } catch (e) {
       setErr((e as Error).message);
@@ -160,7 +160,8 @@ export default function Portfolio() {
   );
 }
 
-function ExerciseDialog({ position: p, positions, gameId, onClose, onDone }: { position: any; positions: any[]; gameId: string; onClose: () => void; onDone: (message: string) => void }) {
+function ExerciseDialog({ position: p, positions, onClose, onDone }: { position: any; positions: any[]; gameId: string; onClose: () => void; onDone: (message: string) => void }) {
+  const { game } = useApp();
   const held = Math.abs(Number(p.quantity));
   const [contracts, setContracts] = useState(String(held));
   const [err, setErr] = useState<string>();
@@ -174,7 +175,7 @@ function ExerciseDialog({ position: p, positions, gameId, onClose, onDone }: { p
   const submit = async () => {
     setErr(undefined);
     try {
-      await api.post(`/api/games/${gameId}/exercise`, { instrumentId: p.id, quantity: contracts });
+      await api.post(gameCmd(game!, 'exercise'), { instrumentId: p.id, quantity: contracts });
       onDone(`Exercise of ${k} ${p.symbol} contract${k === 1 ? '' : 's'} queued: it is processed at the next session's open.`);
     } catch (e) {
       setErr((e as Error).message);
@@ -203,7 +204,8 @@ function ExerciseDialog({ position: p, positions, gameId, onClose, onDone }: { p
   );
 }
 
-function AmendDialog({ order, gameId, onClose, onDone }: { order: any; gameId: string; onClose: () => void; onDone: () => void }) {
+function AmendDialog({ order, onClose, onDone }: { order: any; gameId: string; onClose: () => void; onDone: () => void }) {
+  const { game } = useApp();
   const [quantity, setQuantity] = useState(order.quantity);
   const [limitPrice, setLimit] = useState(order.limitPrice ?? '');
   const [stopPrice, setStop] = useState(order.stopPrice ?? '');
@@ -217,7 +219,7 @@ function AmendDialog({ order, gameId, onClose, onDone }: { order: any; gameId: s
     if (order.stopPrice !== null) body.stopPrice = stopPrice;
     if (tif === 'gtd') body.gtdDate = gtdDate;
     try {
-      await api.patch(`/api/games/${gameId}/orders/${order.id}`, body);
+      await api.patch(gameCmd(game!, `orders/${order.id}`), body);
       onDone();
     } catch (e) {
       setErr((e as Error).message);

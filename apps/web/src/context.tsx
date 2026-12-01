@@ -119,6 +119,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [termId, setTermId] = useState<string | undefined>();
 
   useEffect(() => {
+    const onStale = () => setRefreshKey((k) => k + 1);
+    window.addEventListener('tradingsim:stale', onStale);
+    return () => window.removeEventListener('tradingsim:stale', onStale);
+  }, []);
+  useEffect(() => {
     const pid = localStorage.getItem('tsim.profile');
     api.get<Profile[]>('/api/profiles').then((ps) => setProfileState(ps.find((p) => p.id === pid) ?? ps[0]));
   }, []);

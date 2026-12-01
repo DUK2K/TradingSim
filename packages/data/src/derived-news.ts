@@ -46,7 +46,13 @@ export function economicReleaseNotices(series: SeriesInfo[], obs: Map<string, Se
         eventDate: o.availableDate,
         category: 'economy',
         title: t.title,
-        body: t.body + (s.vintageMode === 'revised_modeled_lag' ? ' Note: this dataset uses revised values with an estimated release date because original vintages were not downloaded.' : ''),
+        body:
+          t.body +
+          (s.vintageMode === 'revised_modeled_lag'
+            ? ' Note: this dataset uses revised values with an estimated release date because original vintages were not downloaded.'
+            : o.estimated
+              ? ' Note: the original release of this figure is not on record; the value may be a later revision and the release date is estimated.'
+              : ''),
         provenance: 'data_derived',
         sourceName: `FRED series ${s.id} (${s.source})`,
         sourceUrl: `https://fred.stlouisfed.org/series/${s.id}`,

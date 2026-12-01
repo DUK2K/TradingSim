@@ -12,7 +12,7 @@ numbers, and usable in the app. **Partial** — usable, with the listed gaps.
 | Point-in-time view (prices, actions, series vintages, news, filings, metadata) | Done | Engine and server; tested for leakage by altering future data |
 | Dataset format, SQLite reader/writer, validator | Done | |
 | Synthetic training market | Done | Deterministic, fictional, 38 instruments, 15 years |
-| Provider adapters and builder | Done | Yahoo, Tiingo, Stooq, CSV, FRED/ALFRED, SEC EDGAR. Parsers tested on format fixtures; FRED and SEC exercised against the live services; price providers not exercised live in development |
+| Provider adapters and builder | Partial | Yahoo and keyless FRED validated live (Dec 2026). FRED vintages (paged), Tiingo and CSV are tested on fixtures only. SEC needs the player's contact address. Stooq is blocked by the provider's bot check |
 | Market, limit, stop, stop-limit, DAY/GTC/GTD | Done | |
 | Costs: spread, slippage, liquidity cap, commissions, fees | Done | Modelled, not historical |
 | Double-entry ledger, FIFO lots, reconciliation | Done | Reconciliation checked to the cent in tests |

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api } from '../api';
+import { api, gameCmd } from '../api';
 import { Term } from '../components/Term';
 import { Badge, Card, DataTable, ErrorBox, Loading, Stat, Tabs, useAsync } from '../components/ui';
 import { useApp } from '../context';
@@ -25,7 +25,7 @@ export default function Journal() {
       for (const k of ['priceTarget', 'expectedMovePct', 'timeframeWeeks', 'confidence']) if (body[k] === '' || body[k] === undefined) delete body[k];
       else body[k] = Number(body[k]);
       for (const k of Object.keys(body)) if (body[k] === '') delete body[k];
-      await api.post(`/api/games/${game!.id}/journal`, body);
+      await api.post(gameCmd(game!, 'journal'), body);
       setF({ confidence: 60 });
       setRevising(undefined);
       setTab('entries');
@@ -42,7 +42,7 @@ export default function Journal() {
       else delete body.targetPrice;
       if (p.movePct) body.movePct = Number(p.movePct);
       else delete body.movePct;
-      await api.post(`/api/games/${game!.id}/predictions`, body);
+      await api.post(gameCmd(game!, 'predictions'), body);
       setP({ direction: 'up', horizonWeeks: 4, confidence: 60 });
       setTab('entries');
       refresh();

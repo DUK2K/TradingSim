@@ -1,4 +1,5 @@
 /** Dataset validation: bar sanity, calendar agreement, unexplained jumps, metadata. */
+import { isDistributionAdjustment } from './writer.js';
 import { TradingCalendar } from '@tradingsim/engine';
 import { SqliteMarketData } from './sqlite-market-data.js';
 
@@ -29,7 +30,15 @@ export function validateDataset(path: string): ValidationReport {
         if (Math.abs(r) > 0.45 && !splitDates.has(b.date) && inst.kind !== 'index') warnings.push(`${inst.id} ${b.date}: ${(r * 100).toFixed(0)} % move without a split record (check for a missing corporate action)`);
       }
     }
+    if (bs.length > 1 && inst.provenance !== 'synthetic') {
+      const have = new Set(bs.map((x) => x.date));
+      const missing = cal.sessionsBetween(bs[0].date, bs[bs.length - 1].date).filter((d) => !have.has(d));
+      if (missing.length > 5) warnings.push(`${inst.id}: ${missing.length} trading sessions missing between ${bs[0].date} and ${bs[bs.length - 1].date} (first: ${missing[0]})`);
+    }
     for (const a of actions) {
+      if (a.type === 'split' && (a.distribution || isDistributionAdjustment(a.ratioFrom, a.ratioTo))) {
+        warnings.push(`${inst.id} ${a.exDate}: ${a.ratioTo}-for-${a.ratioFrom} "split" is a spin-off or distribution adjustment${a.distribution ? ' (labelled as such)' : ' NOT labelled as such; rebuild the dataset'}`);
+      }
       if (a.type === 'cash_dividend') {
         const px = md.lastBarOnOrBefore(inst.id, a.exDate)?.close ?? 0;
         if (px > 0 && a.amount / px > 0.25) warnings.push(`${inst.id} ${a.exDate}: dividend ${a.amount} is ${((a.amount / px) * 100).toFixed(0)} % of the price`);

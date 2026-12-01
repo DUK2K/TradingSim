@@ -1523,7 +1523,10 @@ export class Simulation {
       splitLots(pos, ratio);
       const total = positionQty(pos);
       const frac = total.minus(total.floor());
-      this.event(d, 'split', `${inst?.symbol ?? a.instrumentId}: ${a.ratioTo}-for-${a.ratioFrom} split applied; position now ${total.toString()} shares`, { instrumentId: a.instrumentId });
+      const what = a.distribution
+        ? `share adjustment of ${a.ratioTo} per ${a.ratioFrom} applied for a spin-off or special distribution (the distributed shares are not in the dataset, so their value is kept as extra ${inst?.symbol ?? 'shares'})`
+        : `${a.ratioTo}-for-${a.ratioFrom} split applied`;
+      let inLieu = '';
       if (!this.config.allowFractional && frac.gt(0) && pos.side === 'long') {
         const prevClose = view.lastBar(a.instrumentId, this.calendar.prevSession(d))?.close ?? 0;
         const cashPrice = D(prevClose).div(ratio);
@@ -1536,7 +1539,9 @@ export class Simulation {
           { account: ACCT.realized, amount: realized.negated(), instrumentId: a.instrumentId },
         ]);
         this.addCashFlow(a.instrumentId, cashAmt);
+        inLieu = ` and $${money(cashAmt).toFixed(2)} cash in lieu of ${frac.toString()} fractional shares`;
       }
+      this.event(d, 'split', `${inst?.symbol ?? a.instrumentId}: ${what}; position now ${positionQty(pos).toString()} shares${inLieu}`, { instrumentId: a.instrumentId });
       if (positionQty(pos).isZero()) delete this.state.positions[a.instrumentId];
     }
     for (const o of this.state.orders) {

@@ -86,6 +86,13 @@ export interface SplitAction extends ActionBase {
   /** `ratioTo` new shares for every `ratioFrom` old shares (2-for-1: from 1, to 2). */
   ratioFrom: number;
   ratioTo: number;
+  /**
+   * Not a true split: a price-adjustment factor that a provider uses for a spin-off
+   * or special distribution (Yahoo reports GE HealthCare's spin-off as 1281-for-1000).
+   * It is applied with split mechanics, so the holder's value is preserved but the
+   * distributed company's shares are not modelled. Shown to players as such.
+   */
+  distribution?: boolean;
 }
 
 export interface CashDividendAction extends ActionBase {
@@ -135,6 +142,12 @@ export interface SeriesObservation {
   /** When this value became public. */
   availableDate: ISODate;
   value: number;
+  /**
+   * The first-release record is missing: `availableDate` is a modelled release
+   * date and `value` may be a later revision. Such values are reconstructions,
+   * not point-in-time history (DATA_SOURCES.md §3.2).
+   */
+  estimated?: boolean;
 }
 
 export type NewsProvenance = 'historical_record' | 'data_derived' | 'educational_summary' | 'synthetic';

@@ -16,6 +16,7 @@ import {
 } from '@tradingsim/engine';
 import { Db, type Row } from './sqlite.js';
 import { DATASET_SCHEMA_VERSION } from './schema.js';
+import { DISTRIBUTION_ADJUSTMENT } from './writer.js';
 
 function lowerBound(arr: Bar[], target: string): number {
   let lo = 0;
@@ -67,7 +68,7 @@ function rowToInstrument(r: Row): Instrument {
 
 function rowToAction(r: Row): CorporateAction {
   const base = { id: r.id as string, instrumentId: r.instrument_id as string, exDate: r.ex_date as string, announceDate: (r.announce_date as string) ?? undefined, source: (r.source as string) ?? undefined };
-  if (r.type === 'split') return { ...base, type: 'split', ratioFrom: r.ratio_from as number, ratioTo: r.ratio_to as number };
+  if (r.type === 'split') return { ...base, type: 'split', ratioFrom: r.ratio_from as number, ratioTo: r.ratio_to as number, ...(r.details === DISTRIBUTION_ADJUSTMENT ? { distribution: true } : {}) };
   if (r.type === 'cash_dividend') return { ...base, type: 'cash_dividend', amount: r.amount as number, payDate: (r.pay_date as string) ?? undefined };
   return { ...base, type: 'delisting', reason: r.reason as 'acquired', terms: r.terms ? JSON.parse(r.terms as string) : undefined, details: (r.details as string) ?? undefined };
 }
@@ -201,9 +202,13 @@ export class SqliteMarketData implements MarketData {
   seriesVintages(id: string, availableBy: ISODate, periodFrom?: ISODate) {
     let arr = this.obsCache.get(id);
     if (!arr) {
+      // Datasets built before the `estimated` column existed: a series with modelled
+      // release dates is estimated throughout; otherwise the flag is unknown (absent).
+      const hasFlag = this.db.all<{ name: string }>('PRAGMA table_info(series_observations)').some((c) => c.name === 'estimated');
+      const modelled = this.seriesMap.get(id)?.vintageMode === 'revised_modeled_lag';
       arr = this.db
-        .all<{ period: string; available_date: string; value: number }>('SELECT period, available_date, value FROM series_observations WHERE series_id = ? ORDER BY period, available_date', id)
-        .map((r) => ({ seriesId: id, period: r.period, availableDate: r.available_date, value: r.value }));
+        .all<{ period: string; available_date: string; value: number; estimated?: number }>(`SELECT period, available_date, value${hasFlag ? ', estimated' : ''} FROM series_observations WHERE series_id = ? ORDER BY period, available_date`, id)
+        .map((r) => ({ seriesId: id, period: r.period, availableDate: r.available_date, value: r.value, ...(r.estimated || (!hasFlag && modelled) ? { estimated: true } : {}) }));
       this.obsCache.set(id, arr);
     }
     return arr.filter((o) => o.availableDate <= availableBy && (!periodFrom || o.period >= periodFrom));

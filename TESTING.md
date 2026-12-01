@@ -62,7 +62,10 @@ npm run build:standalone && npm run test:e2e:standalone
 | Prevention of future data leakage | `margin-pit-determinism.test.ts` — identical state hash and previews when only future data differ; `server.test.ts` |
 | Deterministic replay | `margin-pit-determinism.test.ts` — same inputs → same hash, replay from command log, snapshot round-trip and continuation; `data.test.ts` — deterministic synthetic generation |
 | Saving, loading, importing, exporting | `server.test.ts` — restart reload, save-slot branching, JSON export → import verified by replay, tampered logs detected, corrupted files rejected, CSV export, fair comparison and ranking rules |
-| Provider parsing | `data.test.ts` — Yahoo un-adjustment, Tiingo split factors, CSV validation, FRED CSV and ALFRED vintages, SEC XBRL facts |
+| Provider parsing | `data.test.ts` — Yahoo un-adjustment, Tiingo split factors, CSV validation, FRED CSV and ALFRED vintages (reconstructed first vintages flagged), FRED paging through 100,000+ rows and refusing truncated pages, spin-off adjustments told apart from splits, SEC XBRL facts |
+| Randomised play | `random-play.test.ts` — seeded random orders (all types, cancels, amendments) on the synthetic market in cash and margin accounts, including holding through a bankruptcy, a cash takeover and a reverse split: the books reconcile to the cent every week, lots match positions, cash accounts never borrow, and the command log replays to the same hash |
+| Command safety | `server.test.ts` — a repeated Play week or an order from a stale screen (`?expectWeek`) is refused with 409 and changes nothing; a failed save rolls back completely and the game is rebuilt from the log, giving the same result as a clean run |
+| Real historical data (manual) | `scripts/validate-real-play.ts` on a locally built dataset: weekly reconciliation, FIFO lots, splits and dividends booked, exact replay, benchmarks. Last run: Yahoo 2019–2024 dataset, 156 weeks (DATA_SOURCES.md §2) |
 | Journal immutability and predictions | `margin-pit-determinism.test.ts` |
 | Mystery mode | `server.test.ts` — dates shifted, years masked, masked ids and dates accepted in requests; presenter aliases full, short and first-word names and tickers, writes embedded dates as "Year N", drops accession numbers and source URLs |
 | Weekly reviews | `server.test.ts` — compact review list, single review by week (with symbols), 404 for missing weeks; `accounting.test.ts` — order descriptions, delisting events only for exposed players |
@@ -74,7 +77,7 @@ npm run build:standalone && npm run test:e2e:standalone
 
 ## Known gaps
 
-- Price-provider adapters (Yahoo, Tiingo, Stooq) are tested on fixture files
+- Price-provider adapters other than Yahoo (Tiingo, Stooq) are tested on fixture files
   in their documented formats; they were not run against the live services in
   the development environment.
 - No load tests for very large datasets.

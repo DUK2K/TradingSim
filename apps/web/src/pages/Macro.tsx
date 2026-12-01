@@ -14,6 +14,8 @@ export default function Macro() {
   const cal = useAsync<any[]>(() => api.get(`/api/games/${game!.id}/calendar?days=45`), [game!.id, refreshKey]);
   const [sel, setSel] = useState<string>();
   const [years, setYears] = useState(5);
+  // Strict view: drop values whose original release is not on record (modelled date, possibly revised value).
+  const [strict, setStrict] = useState(false);
   const detail = useAsync<any>(() => (sel ? api.get(`/api/games/${game!.id}/macro/${sel}?years=${years}`) : Promise.resolve(null)), [sel, years, game!.id, refreshKey]);
   const groups = useMemo(() => {
     const g = new Map<string, any[]>();
@@ -58,18 +60,25 @@ export default function Macro() {
                   {s.yoyChangePct !== null && ` · ${n(s.yoyChangePct, 1)} % y/y`}
                 </div>
                 {s.firstRelease !== null && <div className="small warn">First reported as {n(s.firstRelease, 2)}; since revised.</div>}
-                {s.vintageMode === 'revised_modeled_lag' && <div className="small muted">Revised data; release date estimated</div>}
+                {s.vintageMode === 'revised_modeled_lag' ? <div className="small muted">Revised data; release date estimated</div> : s.latest?.estimated ? <div className="small muted">Reconstructed: the original release is not on record</div> : null}
               </button>
             ))}
           </div>
         </Card>
       ))}
       {sel && (
-        <Card title={detail.data?.info?.name ?? sel} actions={<select value={years} onChange={(e) => setYears(Number(e.target.value))}><option value={2}>2y</option><option value={5}>5y</option><option value={10}>10y</option><option value={30}>30y</option></select>}>
+        <Card title={detail.data?.info?.name ?? sel} actions={<>
+          <label className="check small"><input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} /> Only values with a recorded original release</label>
+          <select value={years} onChange={(e) => setYears(Number(e.target.value))} aria-label="Period"><option value={2}>2y</option><option value={5}>5y</option><option value={10}>10y</option><option value={30}>30y</option></select>
+        </>}>
           {detail.loading ? <Loading /> : detail.data && (
             <>
+              {(() => {
+                const est = detail.data.latest.filter((o: any) => o.estimated).length;
+                return est > 0 ? <p className="small muted">{est} of {detail.data.latest.length} values shown are reconstructions (release date estimated, value possibly revised){strict ? ' and are hidden' : ''}.</p> : null;
+              })()}
               <LineChart height={260} series={[
-                { label: 'Latest known value', color: 'var(--accent)', data: detail.data.latest.map((o: any) => ({ time: o.period, value: o.value })) },
+                { label: 'Latest known value', color: 'var(--accent)', data: detail.data.latest.filter((o: any) => !strict || !o.estimated).map((o: any) => ({ time: o.period, value: o.value })) },
                 ...(detail.data.firstReleases.length ? [{ label: 'As first released', color: '#f59e0b', width: 1, data: detail.data.firstReleases.map((o: any) => ({ time: o.period, value: o.value })) }] : []),
               ]} />
               <p className="small muted">{detail.data.info.description ?? ''} Source: {detail.data.info.source}. Units: {detail.data.info.units}. Vintage handling: {detail.data.info.vintageMode.replace(/_/g, ' ')}.</p>

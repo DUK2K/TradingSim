@@ -219,6 +219,7 @@ Accounts:
   quantities × ratio, cost per share ÷ ratio, open order quantities and prices
   adjusted. Without fractional shares, a fractional remainder is paid as cash in
   lieu at the previous close ÷ ratio.
+- **Distribution adjustments**: a provider "split" that is really a spin-off price adjustment is applied with the same split mechanics, so the holder's value is preserved. It is reported as a share adjustment for a spin-off or special distribution, because the distributed company's shares are not in the dataset (DATA_SOURCES.md §3.1).
 - **Cash dividends**: holders at the previous close receive a receivable on the
   ex-date; cash is paid on the pay date. When the provider gives no pay date it
   is estimated as ex-date + 14 calendar days (next settlement day). Short

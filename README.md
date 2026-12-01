@@ -62,7 +62,7 @@ SEC_USER_AGENT="Your Name your@email.example" npm run data:fetch -- --provider y
 ```
 
 - `--provider`: `yahoo` (keyless, personal use only), `tiingo` (free API key in
-  `TIINGO_API_KEY`; better coverage of delisted companies), `stooq`, or `csv`
+  `TIINGO_API_KEY`; better coverage of delisted companies), `stooq` (currently blocked by Stooq's bot check; see DATA_SOURCES.md), or `csv`
   with `--csv-dir DIR` for files from any vendor.
 - `FRED_API_KEY` (free) enables economic data **as first released** with their
   real release dates; without it, revised values with estimated release dates

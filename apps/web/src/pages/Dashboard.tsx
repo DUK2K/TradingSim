@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, enc } from '../api';
+import { api, enc, gameCmd } from '../api';
 import { AdvanceButton } from '../components/Advance';
 import { LineChart, Sparkline } from '../components/charts';
 import { Term } from '../components/Term';
@@ -27,7 +27,7 @@ export default function Dashboard() {
   const cancel = async (id: string) => {
     setCancelErr(undefined);
     try {
-      await api.del(`/api/games/${game!.id}/orders/${id}`);
+      await api.del(gameCmd(game!, `orders/${id}`));
       refresh();
     } catch (e) {
       setCancelErr((e as Error).message);

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,7 +8,9 @@ import { writeSynthetic } from '../src/synthetic-writer.js';
 import { parseYahooChart } from '../src/providers/yahoo.js';
 import { parseTiingo } from '../src/providers/tiingo.js';
 import { parseLocalCSV } from '../src/providers/csv.js';
-import { modeledRelease, parseFredGraphCSV, vintagesToObservations } from '../src/providers/fred.js';
+import { FRED_SERIES, fetchFredSeries, modeledRelease, parseFredGraphCSV, vintagesToObservations } from '../src/providers/fred.js';
+import { createHash } from 'node:crypto';
+import { isDistributionAdjustment } from '../src/writer.js';
 import { parseCompanyFacts } from '../src/providers/sec.js';
 import { splitRatio, unadjustForSplits } from '../src/providers/types.js';
 import { curatedEvents } from '../src/curated/events.js';
@@ -136,9 +138,33 @@ describe('provider parsers (fixture formats, invented values)', () => {
     ]);
     expect(obs[0]).toEqual({ seriesId: 'UNRATE', period: '2008-08-01', availableDate: '2008-09-05', value: 6.1 });
     expect(obs[1].availableDate).toBe('2008-10-03');
-    // Pre-ALFRED observation: modelled release (first Friday of February 1980).
+    // Pre-ALFRED observation: modelled release (first Friday of February 1980), flagged as a reconstruction.
     expect(obs[2].availableDate).toBe('1980-02-01');
+    expect(obs[2].estimated).toBe(true);
+    expect(obs[1].estimated).toBeUndefined();
     expect(modeledRelease('CPIAUCSL', '2008-03-01')).toBe('2008-04-15');
+  });
+
+  it('recognises spin-off adjustments that providers report as splits', () => {
+    expect(isDistributionAdjustment(1000, 1281)).toBe(true); // GE HealthCare spin-off (Yahoo)
+    expect(isDistributionAdjustment(100, 104)).toBe(true);
+    for (const [f, t] of [[1, 2], [2, 3], [8, 1], [1, 10], [1, 20], [4, 1]]) expect(isDistributionAdjustment(f, t)).toBe(false);
+  });
+
+  it('pages through long FRED vintage histories instead of truncating them', async () => {
+    const cache = mkdtempSync(join(tmpdir(), 'tsim-fred-'));
+    const page = (n: number, from: number) => Array.from({ length: n }, (_, k) => ({ date: `2000-01-${String((k % 28) + 1).padStart(2, '0')}`, realtime_start: `2000-02-${String((k % 28) + 1).padStart(2, '0')}`, realtime_end: '9999-12-31', value: String(from + k) }));
+    const put = (key: string, body: unknown) => writeFileSync(join(cache, createHash('sha256').update(key).digest('hex').slice(0, 32) + '.cache'), JSON.stringify(body));
+    put('fredapi|ICSA|0', { count: 100_003, observations: page(100_000, 0) });
+    put('fredapi|ICSA|100000', { count: 100_003, observations: page(3, 100_000) });
+    const def = FRED_SERIES.find((d) => d.id === 'ICSA')!;
+    const r = await fetchFredSeries(def, cache, 'test-key');
+    expect(r.vintageMode).toBe('first_release');
+    expect(r.observations).toHaveLength(100_003);
+    // A short final page that does not reach the reported count is an error, not a silent truncation.
+    put('fredapi|PAYEMS|0', { count: 5, observations: page(3, 0) });
+    await expect(fetchFredSeries(FRED_SERIES.find((d) => d.id === 'PAYEMS')!, cache, 'test-key')).rejects.toThrow(/received 3 of 5/);
+    rmSync(cache, { recursive: true, force: true });
   });
 
   it('extracts SEC XBRL facts with filing dates', () => {

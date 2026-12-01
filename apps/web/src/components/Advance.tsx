@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, gameCmd } from '../api';
 import { useApp } from '../context';
 
 /** Moves the game forward one week (every trading day of it), then opens that week's review. */
@@ -14,7 +14,7 @@ export function AdvanceButton({ label = 'Next week ›', className = 'primary' }
     setBusy(true);
     setErr(undefined);
     try {
-      const r = await api.post(`/api/games/${game.id}/advance`);
+      const r = await api.post(gameCmd(game, 'advance'));
       refresh();
       nav(`/review?week=${r.weekIndex}`);
     } catch (e) {

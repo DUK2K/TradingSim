@@ -105,40 +105,60 @@ interface FredApiObs {
   value: string;
 }
 
-/** Convert ALFRED vintages into availability-dated observations. */
+/**
+ * Convert ALFRED vintages into availability-dated observations.
+ *
+ * ALFRED only tracks vintages from the date FRED started archiving a series, so
+ * older periods first appear with a real-time start long after their release
+ * and with a value that may already be revised. For those, the first vintage
+ * keeps its (possibly revised) value but gets a modelled release date, and is
+ * flagged `estimated` so it is never presented as an original release.
+ */
 export function vintagesToObservations(id: string, obs: FredApiObs[]): SeriesObservation[] {
   const out: SeriesObservation[] = [];
   const firstSeen = new Map<string, string>();
   for (const o of obs) {
     if (o.value === '.' || !Number.isFinite(+o.value)) continue;
-    let avail = o.realtime_start;
+    const avail = o.realtime_start;
     const prev = firstSeen.get(o.date);
     if (!prev || avail < prev) firstSeen.set(o.date, avail);
     out.push({ seriesId: id, period: o.date, availableDate: avail, value: +o.value });
   }
-  // Observations older than ALFRED's vintage tracking carry a late first real-time date;
-  // use the modelled release date for that first vintage instead (flagged in coverage notes).
   for (const o of out) {
     const first = firstSeen.get(o.period)!;
     if (o.availableDate === first) {
       const modeled = modeledRelease(id, o.period);
-      if (o.availableDate > addDays(modeled, 120)) o.availableDate = modeled;
+      if (o.availableDate > addDays(modeled, 120)) {
+        o.availableDate = modeled;
+        o.estimated = true;
+      }
     }
   }
   return out;
 }
 
+/** FRED returns at most `limit` rows per request; long vintage histories need several pages. */
+const FRED_PAGE = 100_000;
+
 export async function fetchFredSeries(def: FredSeriesDef, cacheDir: string, apiKey?: string, log?: (m: string) => void): Promise<{ observations: SeriesObservation[]; vintageMode: SeriesInfo['vintageMode'] }> {
   if (def.revisable && apiKey) {
-    const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${def.id}&realtime_start=1776-07-04&realtime_end=9999-12-31&file_type=json&api_key=${apiKey}`;
-    const text = await cachedFetch(url, { cacheDir, minIntervalMs: 600, cacheKey: `fredapi|${def.id}`, log });
-    const json = JSON.parse(text) as { observations: FredApiObs[] };
-    return { observations: vintagesToObservations(def.id, json.observations), vintageMode: 'first_release' };
+    const all: FredApiObs[] = [];
+    for (let offset = 0; ; offset += FRED_PAGE) {
+      const url = `https://api.stlouisfed.org/fred/series/observations?series_id=${def.id}&realtime_start=1776-07-04&realtime_end=9999-12-31&file_type=json&limit=${FRED_PAGE}&offset=${offset}&api_key=${apiKey}`;
+      const text = await cachedFetch(url, { cacheDir, minIntervalMs: 600, cacheKey: `fredapi|${def.id}|${offset}`, log });
+      const json = JSON.parse(text) as { count?: number; observations: FredApiObs[] };
+      all.push(...json.observations);
+      if (json.observations.length < FRED_PAGE || (json.count !== undefined && all.length >= json.count)) {
+        if (json.count !== undefined && all.length < json.count) throw new Error(`FRED ${def.id}: received ${all.length} of ${json.count} observations`);
+        break;
+      }
+    }
+    return { observations: vintagesToObservations(def.id, all), vintageMode: 'first_release' };
   }
   const text = await cachedFetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${def.id}`, { cacheDir, minIntervalMs: 600, log });
   const rows = parseFredGraphCSV(text, def.id);
   return {
-    observations: rows.map((r) => ({ seriesId: def.id, period: r.period, availableDate: def.revisable ? modeledRelease(def.id, r.period) : r.period, value: r.value })),
+    observations: rows.map((r) => ({ seriesId: def.id, period: r.period, availableDate: def.revisable ? modeledRelease(def.id, r.period) : r.period, value: r.value, ...(def.revisable ? { estimated: true } : {}) })),
     vintageMode: def.revisable ? 'revised_modeled_lag' : 'market_close',
   };
 }

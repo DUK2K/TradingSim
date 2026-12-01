@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS series_observations (
   period TEXT NOT NULL,
   available_date TEXT NOT NULL,
   value REAL NOT NULL,
+  estimated INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (series_id, period, available_date)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS so_avail ON series_observations (series_id, available_date);

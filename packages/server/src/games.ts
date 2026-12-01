@@ -340,42 +340,65 @@ export class GameManager {
   // Commands
   // ---------------------------------------------------------------------------
 
-  /** Apply a command and append it to the log atomically. */
-  command<T>(id: string, type: CommandType, payload: unknown, fn: (sim: Simulation, bench: BenchmarkRunner) => T): T {
+  /**
+   * Apply a command and append it to the log atomically.
+   *
+   * `expectWeek`, when given, is the week the player was looking at: if the game
+   * has moved on since (another tab, a repeated click), the command is refused
+   * instead of being applied to a state the player has not seen.
+   *
+   * If anything fails after the engine has started changing the in-memory game
+   * (a week that fails half-way, or a failed database write), the cached copy is
+   * dropped so the next request rebuilds it from the saved log, which is the
+   * authoritative record. Nothing is persisted unless every step succeeded.
+   */
+  command<T>(id: string, type: CommandType, payload: unknown, fn: (sim: Simulation, bench: BenchmarkRunner) => T, opts: { expectWeek?: number; persist?: (result: T) => void } = {}): T {
     const g = this.load(id);
     if (g.row.imported) throw new GameError(409, 'read_only', 'Imported sessions are read-only');
+    if (opts.expectWeek !== undefined && opts.expectWeek !== g.sim.state.weekIndex) {
+      throw new GameError(409, 'stale', `The game has moved on to week ${g.sim.state.weekIndex} since this screen was loaded (week ${opts.expectWeek}). Nothing was changed; reload to see the current state.`);
+    }
     const before = g.sim.state.commands.length;
     let result: T;
     try {
       result = fn(g.sim, g.bench);
+      const added = g.sim.state.commands.slice(before);
+      const ts = now();
+      const hash = g.sim.hash();
+      this.store.db.transaction(() => {
+        for (const c of added) {
+          this.store.db.run('INSERT INTO game_commands (game_id, seq, sim_date, week_index, type, payload, issued_at) VALUES (?,?,?,?,?,?,?)', id, c.seq, c.date, c.weekIndex, c.type, JSON.stringify(c.payload), ts);
+        }
+        this.store.db.run('UPDATE games SET status = ?, decision_date = ?, week_index = ?, state_hash = ?, command_count = ?, updated_at = ? WHERE id = ?', g.sim.state.status, g.sim.state.decisionDate, g.sim.state.weekIndex, hash, g.sim.state.counters.cmd, ts, id);
+        if (type === 'advance') this.writeSnapshot(id, 'auto', null, g.sim, g.bench, hash);
+        opts.persist?.(result);
+      });
     } catch (e) {
+      if (type === 'advance' || g.sim.state.commands.length !== before || !(e instanceof SimulationError)) this.cache.delete(id);
       if (e instanceof SimulationError) throw new GameError(e.code === 'not_found' ? 404 : 400, e.code, e.message);
       throw e;
     }
-    const added = g.sim.state.commands.slice(before);
-    const ts = now();
-    const hash = g.sim.hash();
-    this.store.db.transaction(() => {
-      for (const c of added) {
-        this.store.db.run('INSERT INTO game_commands (game_id, seq, sim_date, week_index, type, payload, issued_at) VALUES (?,?,?,?,?,?,?)', id, c.seq, c.date, c.weekIndex, c.type, JSON.stringify(c.payload), ts);
-      }
-      this.store.db.run('UPDATE games SET status = ?, decision_date = ?, week_index = ?, state_hash = ?, command_count = ?, updated_at = ? WHERE id = ?', g.sim.state.status, g.sim.state.decisionDate, g.sim.state.weekIndex, hash, g.sim.state.counters.cmd, ts, id);
-      if (type === 'advance') this.writeSnapshot(id, 'auto', null, g.sim, g.bench, hash);
-    });
     g.row = this.row(id);
-    void type;
+    void payload;
     return result;
   }
 
-  advance(id: string): WeeklyReview {
+  advance(id: string, expectWeek?: number): WeeklyReview {
     const g = this.load(id);
-    return this.command(id, 'advance', {}, (sim, bench) => {
-      bench.advance();
-      const week = sim.advanceWeek();
-      const review = buildWeeklyReview(sim, week, bench.results(), marketIdsFor(g.md));
-      this.store.db.run('INSERT OR REPLACE INTO game_reviews (game_id, week_index, review) VALUES (?,?,?)', id, week.weekIndex, JSON.stringify(review));
-      return review;
-    });
+    return this.command(
+      id,
+      'advance',
+      {},
+      (sim, bench) => {
+        bench.advance();
+        const week = sim.advanceWeek();
+        return buildWeeklyReview(sim, week, bench.results(), marketIdsFor(g.md));
+      },
+      {
+        expectWeek,
+        persist: (review) => this.store.db.run('INSERT OR REPLACE INTO game_reviews (game_id, week_index, review) VALUES (?,?,?)', id, review.weekIndex, JSON.stringify(review)),
+      },
+    );
   }
 
   /** Compact list of reviews (week, dates, portfolio change) for navigation. */
