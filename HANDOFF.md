@@ -8,8 +8,8 @@
 
 ## Open items
 1. **GitHub Pages source**: set Settings → Pages → Build and deployment → Source to **GitHub Actions**. It is still "Deploy from a branch", so a push can republish the README over the app (re-run the "Deploy browser version to GitHub Pages" workflow if that happens).
-2. **Phase E (next)**: Phase D is done (every screen uses the purple cards; remaining literal colours replaced by tokens; ✕ glyphs replaced by labelled icon buttons; report, weekly-review, performance and overview figures all come from the engine or server). Still to do: screenshots of every page at all seven sizes in Easy and Full (`npm run build && node --import tsx scripts/screenshots.ts OUT [--view easy] [--sizes ...] [--scale 2]`, which reports overflow and a clipped top bar), keyboard and reduced-motion pass, an independent reviewer agent, fixes, final report to the owner, then push.
-3. **Owner decisions pending**: (a) whether to push (two local commits ahead of `origin`; this container is temporary); (b) practice-market instrument names still start with "Synthetic" (labels and tags were removed per the owner's "warn once" instruction; renaming the funds would need test updates).
+2. **Redesign complete (Phases C–E)**. Every screen uses the purple design; screenshots at seven sizes in Easy and Full show no overflow; keyboard and reduced-motion checks pass; an independent review's findings are fixed (commit `cf58541`) or recorded under "Known issues" in ROADMAP.md. Next candidates: the ROADMAP known issues, then features only when justified.
+3. **Owner decision pending**: practice-market instrument names still start with "Synthetic" (labels and tags were removed per the owner's "warn once" instruction; renaming the funds would need test updates).
 4. **Data validation that needs the owner**: the SEC provider needs a contact e-mail in `SEC_USER_AGENT`; FRED vintages (ALFRED) and Tiingo need API keys.
 
 ## Owner's rules
