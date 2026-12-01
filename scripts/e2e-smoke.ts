@@ -90,20 +90,24 @@ async function main() {
       await shot('02-dashboard-easy');
     });
     await step('Easy/Full switch is remembered across navigation and reloads', async () => {
+      // Both views use the same words: only less important panels are hidden in Easy.
+      const labels = async () => (await page.locator('nav.pillnav > a').allInnerTexts()).join('|');
+      const easyNav = await labels();
+      if (!/Markets/.test(easyNav) || !/Portfolio/.test(easyNav)) throw new Error(`Easy navigation uses different words: ${easyNav}`);
       await page.getByRole('radio', { name: 'Full' }).first().click();
       await go('Markets');
       await page.reload();
       await page.getByRole('radio', { name: 'Full', checked: true }).first().waitFor();
       await go('Overview');
-      await page.getByRole('heading', { name: 'Positions' }).waitFor();
+      await page.getByRole('heading', { name: 'Holdings' }).waitFor();
       await shot('02-dashboard-full');
     });
     await step('markets explorer and asset page with indicators', async () => {
       await go('Markets');
       await page.getByRole('cell', { name: 'SMKT' }).first().waitFor({ timeout: 20000 });
       await shot('03-markets');
-      await page.locator('#screener td', { hasText: 'Synthetic Total Market ETF' }).first().click();
-      await page.getByRole('heading', { name: 'Synthetic Total Market ETF' }).waitFor();
+      await page.locator('#screener td', { hasText: 'Total Market ETF' }).first().click();
+      await page.getByRole('heading', { name: 'Total Market ETF' }).waitFor();
       await page.getByRole('link', { name: /^Research SMKT/ }).click();
       await page.getByText('Price and risk').waitFor();
       await page.getByLabel('RSI').check();
@@ -146,8 +150,8 @@ async function main() {
     });
     await step('visit every page', async () => {
       for (const [link, text] of [
-        ['Overview', 'Positions'],
-        ['Portfolio', 'Account value'],
+        ['Overview', 'Holdings'],
+        ['Portfolio', 'Portfolio value'],
         ['News', 'Everything here was public by the simulated date'],
         ['Economy', 'Yield curve'],
         ['Performance', 'Return vs. benchmarks'],
@@ -157,7 +161,7 @@ async function main() {
         ['Compare players', 'Session log files'],
       ] as const) {
         await go(link);
-        await page.getByText(text).first().waitFor({ timeout: 20000 });
+        await page.locator('#main').getByText(text).first().waitFor({ timeout: 20000 });
         if (['Performance', 'Economy', 'Portfolio', 'Report'].includes(link)) await shot(`07-${link.toLowerCase().replace(/\W+/g, '-')}`);
       }
       await go('Portfolio');
@@ -172,11 +176,16 @@ async function main() {
       await page.getByText('Excess return over the risk-free rate').waitFor();
       await page.getByRole('button', { name: 'Close' }).click();
     });
-    await step('options chain in an advanced game', async () => {
+    await step('one-click sandbox: everything on, options chain', async () => {
       await go('Games');
       await page.getByRole('button', { name: 'New game' }).click();
-      await page.getByRole('button', { name: /Practice freely/ }).click();
-      await page.getByLabel('Rules', { exact: true }).selectOption('advanced');
+      await page.getByRole('button', { name: /^Sandbox/ }).click();
+      let rules = '';
+      for (let i = 0; i < 25 && rules !== 'everything'; i++) {
+        rules = await page.getByLabel('Rules', { exact: true }).inputValue();
+        if (rules !== 'everything') await page.waitForTimeout(200);
+      }
+      if (rules !== 'everything') throw new Error(`Sandbox should turn everything on; rules are "${rules}"`);
       await page.getByRole('button', { name: 'Start game' }).click();
       await page.locator('#main').getByText('Portfolio value').first().waitFor();
       await go('Options & futures');
@@ -375,7 +384,7 @@ async function orderPanelChecks(page: any, api: (m: string, u: string, b?: unkno
     await message(/whole shares only/);
     await blocked('fractional shares in a whole-share game');
     // Max is the largest quantity the engine accepts: 391 × $25 × 1.02 entry reserve + $9.99 = $9,980.49 ≤ $10,000; 392 would need $10,005.99.
-    await page.getByRole('button', { name: 'Max', exact: true }).click();
+    await page.getByRole('group', { name: /^Size as a share/ }).getByRole('button', { name: 'Max', exact: true }).click();
     await qtyIs('391', 'Max with a $9.99 commission');
     await page.getByRole('button', { name: '25%', exact: true }).click();
     await qtyIs('97', '25% of 391, rounded down to whole shares');

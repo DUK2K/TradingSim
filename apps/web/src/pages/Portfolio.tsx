@@ -41,7 +41,7 @@ export default function Portfolio() {
   return (
     <div className="col">
       <div className="page-title" style={{ marginBottom: 0 }}>
-        <h1>{easy ? 'My portfolio' : 'Portfolio'}</h1>
+        <h1>Portfolio</h1>
         <Tabs value={tab} onChange={(t) => setSp(t === 'overview' ? {} : { tab: t })} options={tabs} />
       </div>
       {a.goodFaithViolations > 0 && <div className="banner warn"><Term id="settlement">Good-faith violations</Term>: {a.goodFaithViolations}. Real brokers restrict cash accounts after repeated violations.</div>}
@@ -168,7 +168,7 @@ function AccountCard({ a, analytics, error, onRetry }: { a: any; analytics: any;
   ];
   return (
     <section className="card glow c8" aria-label="Account value">
-      <CardHead icon={ico(ICON.wallet)} title={<Term id="equity">{easy ? 'Portfolio value' : 'Account value'}</Term>} />
+      <CardHead icon={ico(ICON.wallet)} title={<Term id="equity">Portfolio value</Term>} />
       <div className="price-row" style={{ marginTop: 0 }}>
         <span className="bignum"><span className="cur">$</span>{shown.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
         <Change value={a.totalReturn} text={a.totalReturn === null ? '—' : pct(a.totalReturn)} />
@@ -179,7 +179,7 @@ function AccountCard({ a, analytics, error, onRetry }: { a: any; analytics: any;
       </div>
       <dl className="substats">
         <div><dt>Cash</dt><dd>{money(a.cash)}</dd><span className="small muted">{Number(a.marginLoan) > 0 ? `Borrowed ${money(a.marginLoan)}` : `Settled ${money(a.settledCash)}`}</span></div>
-        <div><dt><Term id="buying-power">{easy ? 'Available to spend' : 'Buying power'}</Term></dt><dd>{money(a.buyingPower)}</dd>{Number(a.reserved) > 0 && <span className="small muted">{money(a.reserved)} held for waiting orders</span>}</div>
+        <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd>{Number(a.reserved) > 0 && <span className="small muted">{money(a.reserved)} held for waiting orders</span>}</div>
         <div><dt><Term id="unrealized">Unrealised gain</Term></dt><dd className={cls(a.unrealizedPnl)}>{signedMoney(a.unrealizedPnl)}</dd><span className="small muted">Realised {signedMoney(a.realizedPnl)}</span></div>
         <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Income {money(a.income)}</span></div>
       </dl>
@@ -272,7 +272,7 @@ function HoldingsCard({ positions, equity, onExercise }: { positions: any[]; equ
   const sorted = [...positions].sort((x, y) => Math.abs(Number(y.marketValue)) - Math.abs(Number(x.marketValue)));
   return (
     <section className="card c8" aria-label="Holdings">
-      <CardHead icon={ico(ICON.list)} title={<>{easy ? 'What you own' : 'Holdings'} <span className="small muted" style={{ fontWeight: 400 }}>{positions.length} {positions.length === 1 ? 'position' : 'positions'}</span></>} />
+      <CardHead icon={ico(ICON.list)} title={<>Holdings <span className="small muted" style={{ fontWeight: 400 }}>{positions.length} {positions.length === 1 ? 'position' : 'positions'}</span></>} />
       {positions.length === 0 ? (
         <p className="muted">You have no positions yet. Find something on <Link to="/markets">Markets</Link>; orders execute when you play the next week.</p>
       ) : (

@@ -30,7 +30,7 @@ export function ModeSwitch() {
       </button>
       <div id={uid} role="note" className={info ? 'tooltip' : 'visually-hidden'} style={info ? { position: 'absolute', top: '110%', right: 0, width: 300 } : undefined}>
         <b>Easy or Full view</b>
-        Easy shows the essentials in plain language; Full shows every statistic and tool. It only changes how much is shown: the game, its rules and your holdings stay exactly the same.
+        Easy hides less important panels and details to reduce clutter; Full shows everything. The words, tools, rules and your holdings are the same in both.
       </div>
     </div>
   );

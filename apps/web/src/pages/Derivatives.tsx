@@ -32,8 +32,8 @@ export default function Derivatives() {
   const optionable = (insts.data ?? []).filter((i) => i.optionable && i.status === 'active');
   return (
     <div className="col">
-      <div className="page-title"><h1>Options and futures</h1><Badge kind="model">Synthetic (model-priced)</Badge></div>
-      <div className="banner synthetic small">Free historical option chains and individual futures contract prices are not available, so these derivatives are <b>synthetic</b>: priced each week from the underlying's real history, the Treasury bill rate and dividends using documented models (Simulation rules §10–11). Real market prices would have differed, especially in volatile periods.</div>
+      <div className="page-title"><h1>Options and futures</h1><Badge kind="model">Model-priced</Badge></div>
+      <div className="banner synthetic small">Free historical option chains and individual futures contract prices are not available, so these derivatives are <b>model-priced</b>: priced each week from the underlying's real history, the Treasury bill rate and dividends using documented models (Simulation rules §10–11). Real market prices would have differed, especially in volatile periods.</div>
       <Tabs value={tab} onChange={setTab} options={[...(cfg.optionsLevel > 0 ? ([['options', 'Options chain']] as Array<['options', string]>) : []), ...(cfg.allowFutures ? ([['futures', 'Futures']] as Array<['futures', string]>) : [])]} />
       {tab === 'options' && (
         <>

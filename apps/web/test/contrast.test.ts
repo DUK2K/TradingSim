@@ -65,6 +65,10 @@ describe.each([
       for (const fg of ['feature-ink', 'feature-ink-2']) expect(contrast(t[fg], t[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
   });
+  it('charts: candles stand out from the chart panel and axis labels are readable on it', () => {
+    for (const fg of ['candle-up', 'candle-down', 'series-1', 'series-2']) expect(contrast(t[fg], t['chart-bg']), fg).toBeGreaterThanOrEqual(3);
+    expect(contrast(t['text-2'], t['chart-bg'])).toBeGreaterThanOrEqual(4.5);
+  });
   it('form borders and the focus ring meet 3:1 against surfaces', () => {
     expect(contrast(t['line-strong'], t.surface)).toBeGreaterThanOrEqual(3);
     expect(contrast(t.accent, t.surface)).toBeGreaterThanOrEqual(3);

@@ -35,7 +35,7 @@ export default function Settings() {
           <div className="col tight" style={{ marginBottom: 14 }}>
             <span className="muted">Amount of detail</span>
             <ModeSwitch />
-            <span className="note">Easy shows the essentials in plain language; Full shows every statistic and tool. This never changes the game, its rules or your holdings.</span>
+            <span className="note">Easy hides less important panels and details to reduce clutter; Full shows everything. The words, tools, rules and your holdings are the same in both.</span>
           </div>
           <label className="check"><input type="checkbox" checked={!!profile?.settings.lightTheme} onChange={(e) => updateSettings({ lightTheme: e.target.checked })} /> Light theme</label>
           <br />

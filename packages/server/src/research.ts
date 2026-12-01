@@ -162,6 +162,8 @@ export function accountView(sim: Simulation) {
     settledCash: a.settledCash.toFixed(2),
     marginLoan: a.marginLoan.toFixed(2),
     buyingPower: a.buyingPower.toFixed(2),
+    // Part of buyingPower that waiting market sales will pay in before purchases execute.
+    pendingSaleCredit: a.pendingSaleCredit.toFixed(2),
     reserved: a.reserved.toFixed(2),
     longValue: a.longValue.toFixed(2),
     shortValue: a.shortValue.toFixed(2),
@@ -399,7 +401,7 @@ export function optionChain(sim: Simulation, underlyingId: string, expiryFilter?
     const first = rows.find((r) => r.call)?.call;
     return { expiry, daysToExpiry: Math.round((Date.parse(expiry) - Date.parse(d)) / 86_400_000), rows, model: first ? 'CRR binomial (American), modelled volatility' : null };
   });
-  return { underlying: { id: underlyingId, symbol: u.symbol, name: u.name, price: S }, expirations, chains, synthetic: true, notes: ['Synthetic options: prices come from a pricing model using the underlying\'s real history, the T-bill rate and a modelled volatility. They are not historical option quotes.', 'Greeks shown are Black–Scholes–Merton approximations at the model volatility.'] };
+  return { underlying: { id: underlyingId, symbol: u.symbol, name: u.name, price: S }, expirations, chains, synthetic: true, notes: ['Model-priced options: prices come from a pricing model using the underlying\'s real history, the T-bill rate and a modelled volatility. They are not historical option quotes.', 'Greeks shown are Black–Scholes–Merton approximations at the model volatility.'] };
 }
 
 export function futuresList(sim: Simulation) {
@@ -419,7 +421,7 @@ export function futuresList(sim: Simulation) {
       out.push({ id: futuresId(root.root, expiry), code: contractCode(root.root, expiry), root: root.root, name: root.name, expiry, price, spot: idx.close, basis: r4(price - idx.close), multiplier: root.multiplier, tick: root.tick, tickValue: root.tick * root.multiplier, notional: Math.round(notional), initialMargin: Math.round(notional * 0.06), maintenanceMargin: Math.round(notional * 0.05), settlement: root.settlement, structure: price >= idx.close ? 'contango' : 'backwardation', carry: { rate: r4(r), dividendYield: r4(q) } });
     }
   }
-  return { contracts: out, synthetic: true, notes: ['Synthetic futures priced by cost of carry from the real index level, the T-bill rate and the index ETF\'s trailing dividend yield. Not historical contract quotes.'] };
+  return { contracts: out, synthetic: true, notes: ['Model-priced futures: priced by cost of carry from the real index level, the T-bill rate and the index ETF\'s trailing dividend yield. Not historical contract quotes.'] };
 }
 
 export function macro(sim: Simulation) {

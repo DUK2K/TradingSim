@@ -81,7 +81,7 @@ const createGame = z.object({
   profileId: z.string(),
   title: z.string().max(120).optional(),
   datasetId: z.string(),
-  preset: z.enum(['beginner', 'standard', 'realistic', 'advanced']),
+  preset: z.enum(['beginner', 'standard', 'realistic', 'advanced', 'everything']),
   mode: z.enum(['sandbox', 'replay', 'mystery', 'crisis', 'portfolio_manager', 'academy', 'challenge']),
   startDate: z.string().optional(),
   duration: z.string(),

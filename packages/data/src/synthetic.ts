@@ -388,7 +388,7 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     const prev = t ? indexLevel[t - 1] : c;
     return { date: dates[t], ...ohlc(prev, c, vol[t] / Math.sqrt(252), 0.3), volume: 0 };
   });
-  instruments.push({ id: 'SYN:IDX', symbol: 'SYNX', name: 'Synthetic Market Index', kind: 'index', assetClass: 'equity', currency: 'USD', firstDate: START, provenance: 'synthetic', source: SRC, tradable: false, shortable: false, optionable: false, description: 'Broad-market price index of the training market (not tradable; see the index ETF).', attrs: { benchmarkRole: 'index' } });
+  instruments.push({ id: 'SYN:IDX', symbol: 'SYNX', name: 'Market Index', kind: 'index', assetClass: 'equity', currency: 'USD', firstDate: START, provenance: 'synthetic', source: SRC, tradable: false, shortable: false, optionable: false, description: 'Broad-market price index of the training market (not tradable; see the index ETF).', attrs: { benchmarkRole: 'index' } });
 
   // Market ETF: tracks index/10 with 0.09 % expense and quarterly dividends (~1.8 %).
   const etfFrom = (id: string, symbol: string, name: string, desc: string, rets: number[], opts: { start: number; expense: number; divYield: number; assetClass: Instrument['assetClass']; sector?: string; kind?: Instrument['kind']; region?: string; volume: number; optionable?: boolean; indexProduct?: boolean; totalReturnInput?: boolean }) => {
@@ -411,12 +411,12 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     pushSeriesBars(id, closes, opts.volume);
     instruments.push({ id, symbol, name, kind: opts.kind ?? 'etf', assetClass: opts.assetClass, sector: opts.sector, region: opts.region ?? 'United States', country: 'Synthetic', currency: 'USD', firstDate: START, expenseRatio: opts.expense, provenance: 'synthetic', source: SRC, tradable: true, shortable: (opts.kind ?? 'etf') === 'etf', optionable: !!opts.optionable, description: desc, attrs: { indexProduct: !!opts.indexProduct } });
   };
-  etfFrom('SYN:MKT', 'SMKT', 'Synthetic Total Market ETF', 'ETF tracking the synthetic market index.', mkt, { start: 100, expense: 0.0009, divYield: 0.018, assetClass: 'equity', volume: 9e6, optionable: true, indexProduct: true });
-  etfFrom('SYN:XTEC', 'SXTC', 'Synthetic Technology Sector ETF', 'ETF holding the training market\'s technology companies.', mkt.map((m, t) => 1.2 * m + sectorRet['Technology'][t]), { start: 50, expense: 0.0015, divYield: 0.006, assetClass: 'equity', sector: 'Technology', volume: 3e6 });
-  etfFrom('SYN:XFIN', 'SXFN', 'Synthetic Financials Sector ETF', 'ETF holding banks and insurers.', mkt.map((m, t) => 1.15 * m + sectorRet['Financials'][t]), { start: 40, expense: 0.0015, divYield: 0.025, assetClass: 'equity', sector: 'Financials', volume: 3e6 });
-  etfFrom('SYN:XNRG', 'SXNG', 'Synthetic Energy Sector ETF', 'ETF holding energy producers.', mkt.map((m, t) => 0.9 * m + sectorRet['Energy'][t]), { start: 45, expense: 0.0015, divYield: 0.028, assetClass: 'equity', sector: 'Energy', volume: 2e6 });
-  etfFrom('SYN:INTL', 'SINT', 'Synthetic International Developed ETF', 'ETF of companies in other developed markets.', mkt.map((m) => 0.85 * m + (0.13 / Math.sqrt(252)) * rng.normal()), { start: 60, expense: 0.0035, divYield: 0.026, assetClass: 'equity', region: 'International developed', volume: 2.5e6 });
-  etfFrom('SYN:EMKT', 'SEMK', 'Synthetic Emerging Markets ETF', 'Emerging-markets equity ETF.', mkt.map((m) => 1.2 * m + 0.02 / 252 + (0.1 / Math.sqrt(252)) * rng.normal()), { start: 30, expense: 0.0068, divYield: 0.02, assetClass: 'equity', region: 'Emerging markets', volume: 4e6 });
+  etfFrom('SYN:MKT', 'SMKT', 'Total Market ETF', 'ETF tracking the market index.', mkt, { start: 100, expense: 0.0009, divYield: 0.018, assetClass: 'equity', volume: 9e6, optionable: true, indexProduct: true });
+  etfFrom('SYN:XTEC', 'SXTC', 'Technology Sector ETF', 'ETF holding the training market\'s technology companies.', mkt.map((m, t) => 1.2 * m + sectorRet['Technology'][t]), { start: 50, expense: 0.0015, divYield: 0.006, assetClass: 'equity', sector: 'Technology', volume: 3e6 });
+  etfFrom('SYN:XFIN', 'SXFN', 'Financials Sector ETF', 'ETF holding banks and insurers.', mkt.map((m, t) => 1.15 * m + sectorRet['Financials'][t]), { start: 40, expense: 0.0015, divYield: 0.025, assetClass: 'equity', sector: 'Financials', volume: 3e6 });
+  etfFrom('SYN:XNRG', 'SXNG', 'Energy Sector ETF', 'ETF holding energy producers.', mkt.map((m, t) => 0.9 * m + sectorRet['Energy'][t]), { start: 45, expense: 0.0015, divYield: 0.028, assetClass: 'equity', sector: 'Energy', volume: 2e6 });
+  etfFrom('SYN:INTL', 'SINT', 'International Developed ETF', 'ETF of companies in other developed markets.', mkt.map((m) => 0.85 * m + (0.13 / Math.sqrt(252)) * rng.normal()), { start: 60, expense: 0.0035, divYield: 0.026, assetClass: 'equity', region: 'International developed', volume: 2.5e6 });
+  etfFrom('SYN:EMKT', 'SEMK', 'Emerging Markets ETF', 'Emerging-markets equity ETF.', mkt.map((m) => 1.2 * m + 0.02 / 252 + (0.1 / Math.sqrt(252)) * rng.normal()), { start: 30, expense: 0.0068, divYield: 0.02, assetClass: 'equity', region: 'Emerging markets', volume: 4e6 });
   // Bond returns: carry minus duration × change in yield (+ a little credit beta and noise).
   const bondRets = (duration: number, credit: number) =>
     dates.map((_, t) => {
@@ -426,17 +426,17 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
     });
   const bond6 = bondRets(6, 0.2);
   const bond17 = bondRets(17, 0);
-  etfFrom('SYN:BOND', 'SBND', 'Synthetic Aggregate Bond ETF', 'Investment-grade bond ETF (duration ≈ 6 years). Interest income is distributed quarterly.', bond6, { start: 100, expense: 0.0005, divYield: 0.03, assetClass: 'fixed_income', volume: 2e6, totalReturnInput: true });
-  etfFrom('SYN:TBND', 'STLT', 'Synthetic Long Treasury ETF', 'Long-dated government bond ETF (duration ≈ 17 years).', bond17, { start: 90, expense: 0.0015, divYield: 0.035, assetClass: 'fixed_income', volume: 1.5e6, totalReturnInput: true });
-  etfFrom('SYN:GOLD', 'SGLD', 'Synthetic Gold Trust', 'Gold-backed fund. Gold has no income and its price can rise or fall in both crises and inflation.', dates.map((d, t) => {
+  etfFrom('SYN:BOND', 'SBND', 'Aggregate Bond ETF', 'Investment-grade bond ETF (duration ≈ 6 years). Interest income is distributed quarterly.', bond6, { start: 100, expense: 0.0005, divYield: 0.03, assetClass: 'fixed_income', volume: 2e6, totalReturnInput: true });
+  etfFrom('SYN:TBND', 'STLT', 'Long Treasury ETF', 'Long-dated government bond ETF (duration ≈ 17 years).', bond17, { start: 90, expense: 0.0015, divYield: 0.035, assetClass: 'fixed_income', volume: 1.5e6, totalReturnInput: true });
+  etfFrom('SYN:GOLD', 'SGLD', 'Gold Trust', 'Gold-backed fund. Gold has no income and its price can rise or fall in both crises and inflation.', dates.map((d, t) => {
     const reg = regimeAt(d);
     return (reg.inflation - 0.02) * 2 / 252 - 0.1 * mkt[t] + (0.15 / Math.sqrt(252)) * rng.normal();
   }), { start: 42, expense: 0.004, divYield: 0, assetClass: 'commodity', volume: 3e6 });
-  etfFrom('SYN:IDXF', 'SIDXF', 'Synthetic 500 Index Fund (mutual fund)', 'Index mutual fund priced once a day at NAV.', mkt, { start: 85, expense: 0.0015, divYield: 0.017, assetClass: 'equity', kind: 'mutual_fund', volume: 0 });
-  etfFrom('SYN:BAL', 'SBALX', 'Synthetic Balanced Fund (mutual fund)', 'Actively managed 60/40 stock/bond mutual fund.', mkt.map((m, t) => 0.6 * (m + 0.018 / 252) + 0.4 * bond6[t] - 0.022 / 252), { start: 20, expense: 0.006, divYield: 0.022, assetClass: 'multi_asset', kind: 'mutual_fund', volume: 0 });
+  etfFrom('SYN:IDXF', 'SIDXF', '500 Index Fund (mutual fund)', 'Index mutual fund priced once a day at NAV.', mkt, { start: 85, expense: 0.0015, divYield: 0.017, assetClass: 'equity', kind: 'mutual_fund', volume: 0 });
+  etfFrom('SYN:BAL', 'SBALX', 'Balanced Fund (mutual fund)', 'Actively managed 60/40 stock/bond mutual fund.', mkt.map((m, t) => 0.6 * (m + 0.018 / 252) + 0.4 * bond6[t] - 0.022 / 252), { start: 20, expense: 0.006, divYield: 0.022, assetClass: 'multi_asset', kind: 'mutual_fund', volume: 0 });
   // Money market: $1 NAV, yield from the bill rate.
   bars['SYN:MMF'] = dates.map((d) => ({ date: d, open: 1, high: 1, low: 1, close: 1, volume: 0 }));
-  instruments.push({ id: 'SYN:MMF', symbol: 'SMMXX', name: 'Synthetic Money Market Fund', kind: 'money_market', assetClass: 'cash', currency: 'USD', firstDate: START, expenseRatio: 0.0015, provenance: 'synthetic', source: SRC, tradable: true, shortable: false, optionable: false, description: 'Money market fund with a stable $1.00 NAV; income accrues daily at the bill rate minus a 0.15 % expense ratio.' });
+  instruments.push({ id: 'SYN:MMF', symbol: 'SMMXX', name: 'Money Market Fund', kind: 'money_market', assetClass: 'cash', currency: 'USD', firstDate: START, expenseRatio: 0.0015, provenance: 'synthetic', source: SRC, tradable: true, shortable: false, optionable: false, description: 'Money market fund with a stable $1.00 NAV; income accrues daily at the bill rate minus a 0.15 % expense ratio.' });
 
   // ---------------------------------------------------------------------------
   // Companies
@@ -629,7 +629,7 @@ export function generateSynthetic(seed = 20010102): InMemoryDatasetInput {
       country: 'Synthetic',
       region: 'United States',
       currency: 'USD',
-      exchange: 'Synthetic Exchange',
+      exchange: 'Practice Exchange',
       firstDate: out[0].date,
       provenance: 'synthetic',
       source: SRC,

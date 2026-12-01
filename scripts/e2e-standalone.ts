@@ -76,8 +76,8 @@ async function main() {
     await step('buy through the order panel and advance a week', async () => {
       await go('/markets');
       // Markets selects the instrument and docks the order panel beside it.
-      await page.getByRole('cell', { name: 'Synthetic Total Market ETF' }).first().click();
-      await page.getByRole('heading', { name: 'Synthetic Total Market ETF' }).waitFor();
+      await page.getByRole('cell', { name: 'Total Market ETF' }).first().click();
+      await page.getByRole('heading', { name: 'Total Market ETF' }).waitFor();
       // Easy view, nothing held: buying is the only direction, so there is no Buy/Sell switch.
       await page.locator('#ticket-qty').fill('25');
       await page.locator('#est-msg').getByText('Estimated total cost').waitFor();
@@ -94,7 +94,7 @@ async function main() {
     await step('games survive a reload (saved in the browser)', async () => {
       await page.reload();
       await go('/portfolio');
-      await page.getByRole('heading', { name: 'My portfolio' }).waitFor({ timeout: 60000 });
+      await page.getByRole('heading', { name: 'Portfolio', exact: true }).waitFor({ timeout: 60000 });
       await page.locator('.hrow', { hasText: 'SMKT' }).first().waitFor();
       // The week pill names the next week to play; its ring counts the weeks already played.
       await page.getByRole('img', { name: '1 of 52 weeks played' }).waitFor();
@@ -125,7 +125,7 @@ async function main() {
     });
     await step('every page renders', async () => {
       for (const [route, text] of [
-        ['/dashboard', 'Your holdings'],
+        ['/dashboard', 'Holdings'],
         ['/news', 'Everything here was public by the simulated date'],
         ['/macro', 'Yield curve'],
         ['/analytics', 'Return vs. benchmarks'],

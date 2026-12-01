@@ -20,7 +20,6 @@ export default function AssetPage() {
   const [ctype, setCtype] = useState<'candle' | 'line'>('candle');
   const [ind, setInd] = useState<IndicatorSet>({ sma50: true, volume: true });
   const [compare, setCompare] = useState(false);
-  const [chartOpts, setChartOpts] = useState(false);
   const days = RANGES.find((r) => r[0] === range)![1];
   const detail = useAsync<any>(() => api.get(`/api/games/${game!.id}/instruments/${enc(id)}`), [id, game!.id, refreshKey]);
   const bars = useAsync<any>(() => api.get(`/api/games/${game!.id}/instruments/${enc(id)}/bars?days=${days + 300}`), [id, game!.id, refreshKey, days]);
@@ -135,7 +134,7 @@ export default function AssetPage() {
       </dl>
     </Card>
   );
-  const ranges = (easy ? RANGES.filter((r) => r[0] !== 'Max') : RANGES).map(([k]) => [k, k] as [string, string]);
+  const ranges = RANGES.map(([k]) => [k, k] as [string, string]);
   const chartControls = (
     <div className="row">
       <Seg value={tf} onChange={setTf} options={[['D', 'Daily'], ['W', 'Weekly'], ['M', 'Monthly']]} />
@@ -146,8 +145,8 @@ export default function AssetPage() {
       <label className="check small"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} /> Compare with market</label>
     </div>
   );
-  const effType = easy && !chartOpts ? 'line' : ctype;
-  const effInd: IndicatorSet = easy && !chartOpts ? {} : ind;
+  const effType = ctype;
+  const effInd: IndicatorSet = ind;
   return (
     <div>
       <div className="page-head">
@@ -171,8 +170,8 @@ export default function AssetPage() {
             <div className="row tight">
               <button className="buy" onClick={() => openTicket({ instrumentId: id, action: d.position?.side === 'short' ? 'cover' : 'buy' })}>{d.position?.side === 'short' ? 'Buy to cover' : 'Buy'}</button>
               {d.position && d.position.side === 'long' && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'sell' })}>Sell</button>}
-              {!easy && d.position?.side === 'short' && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'short' })}>Short more</button>}
-              {!easy && !d.position && game!.config.accountType === 'margin' && game!.config.allowShort && i.shortable && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'short' })}>Short</button>}
+              {d.position?.side === 'short' && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'short' })}>Short more</button>}
+              {!d.position && game!.config.accountType === 'margin' && game!.config.allowShort && i.shortable && <button className="sell" onClick={() => openTicket({ instrumentId: id, action: 'short' })}>Short</button>}
             </div>
           )}
           {d.optionsAvailable && <button onClick={() => nav(`/derivatives?underlying=${enc(id)}`)}>Options</button>}
@@ -182,13 +181,13 @@ export default function AssetPage() {
       <div className="card" style={{ marginTop: 12 }}>
         <div className="row between" style={{ marginBottom: 10 }}>
           <Seg value={range} onChange={setRange} options={ranges} label="Chart period" />
-          {easy && <button className="link small" onClick={() => setChartOpts((v) => !v)} aria-expanded={chartOpts}>{chartOpts ? 'Hide chart options' : 'Chart options (candles, indicators)'}</button>}
+
         </div>
-        {(!easy || chartOpts) && <div style={{ marginBottom: 10 }}>{chartControls}</div>}
+        <div style={{ marginBottom: 10 }}>{chartControls}</div>
         {bars.loading && !bars.data ? <Loading /> : shown.length ? (
-          <PriceChart bars={shown} trades={bars.data.trades} type={effType} indicators={effInd} compare={compare && benchBars.data && (!easy || chartOpts) ? [{ label: 'Market', color: 'var(--series-4)', bars: benchBars.data.bars }] : []} height={effInd.rsi || effInd.macd || effInd.atr || effInd.obv ? 520 : easy ? 320 : 400} visibleFrom={visibleFrom} />
+          <PriceChart bars={shown} trades={bars.data.trades} type={effType} indicators={effInd} compare={compare && benchBars.data ? [{ label: 'Market', color: 'var(--series-4)', bars: benchBars.data.bars }] : []} height={effInd.rsi || effInd.macd || effInd.atr || effInd.obv ? 520 : easy ? 320 : 400} visibleFrom={visibleFrom} />
         ) : <p className="muted">No price history yet.</p>}
-        <p className="note" style={{ marginTop: 8, marginBottom: 0 }}>Prices are adjusted for splits known at the simulated date; your trades are marked with arrows.{!easy || chartOpts ? ' Indicators use only data available at the simulated date.' : ''} {bars.data?.splits?.length ? `Splits: ${bars.data.splits.map((s: any) => `${s.ratioTo}:${s.ratioFrom} on ${fmtDate(s.exDate)}`).join(', ')}.` : ''}</p>
+        <p className="note" style={{ marginTop: 8, marginBottom: 0 }}>Prices are adjusted for splits known at the simulated date; your trades are marked with arrows.{' Indicators use only data available at the simulated date.'} {bars.data?.splits?.length ? `Splits: ${bars.data.splits.map((s: any) => `${s.ratioTo}:${s.ratioFrom} on ${fmtDate(s.exDate)}`).join(', ')}.` : ''}</p>
       </div>
       {easy ? (
         <div className="bento section">
@@ -212,7 +211,7 @@ function DerivedDetail({ d }: { d: any }) {
   const i = d.instrument;
   return (
     <div className="col">
-      <h1>{i.symbol} <Badge kind="model">Synthetic (model-priced)</Badge></h1>
+      <h1>{i.symbol} <Badge kind="model">Model-priced</Badge></h1>
       <p className="muted">{i.name}. {i.source}.</p>
       <Card>
         <dl className="kv-list">

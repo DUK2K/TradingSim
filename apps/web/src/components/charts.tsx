@@ -55,7 +55,7 @@ function tick(t: Time, type: number) {
 function baseChart(el: HTMLElement): IChartApi {
   return createChart(el, {
     autoSize: true,
-    layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: css('--text-2'), fontSize: 11, fontFamily: css('--font'), panes: { separatorColor: css('--line') } },
+    layout: { background: { type: ColorType.Solid, color: css('--chart-bg') }, textColor: css('--text-2'), fontSize: 11, fontFamily: css('--font'), panes: { separatorColor: css('--line') } },
     grid: { vertLines: { visible: false }, horzLines: { color: css('--chart-grid'), style: 2 } },
     crosshair: { mode: CrosshairMode.Normal, vertLine: { color: css('--line-strong'), labelBackgroundColor: css('--surface-3') }, horzLine: { color: css('--line-strong'), labelBackgroundColor: css('--surface-3') } },
     rightPriceScale: { borderVisible: false },
@@ -101,8 +101,8 @@ export function PriceChart({ bars, trades = [], type = 'candle', indicators = {}
     if (!ref.current || !bars.length) return;
     const chart = baseChart(ref.current);
     const pad = future && future.dates.length && future.dates[0] > bars[bars.length - 1].date ? future.dates.map((d) => ({ time: d })) : [];
-    const up = css('--pos');
-    const down = css('--neg');
+    const up = css('--candle-up');
+    const down = css('--candle-down');
     const comparing = compare.length > 0;
     const norm = (bs: Bar[]): Point[] => bs.map((b) => ({ time: b.date, value: (b.close / bs[0].close - 1) * 100 }));
     let main;
@@ -140,8 +140,8 @@ export function PriceChart({ bars, trades = [], type = 'candle', indicators = {}
       if (indicators.volume !== false) {
         const vol = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });
         vol.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-        const upV = alpha('--pos', 0.3);
-        const downV = alpha('--neg', 0.3);
+        const upV = alpha('--candle-up', 0.35);
+        const downV = alpha('--candle-down', 0.35);
         vol.setData(bars.map((b, i) => ({ time: b.date, value: b.volume, color: i > 0 && b.close < bars[i - 1].close ? downV : upV })) as never);
       }
       let pane = 1;
@@ -298,7 +298,7 @@ export function BarsH({ rows, format }: { rows: Array<{ label: string; value: nu
     <div className="bars-h">
       {rows.map((r) => (
         <div className="bar" key={r.label}>
-          <span className="nowrap" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.label}>
+          <span style={{ overflowWrap: 'break-word', minWidth: 0 }}>
             {r.label}
           </span>
           <span className="track">

@@ -128,7 +128,7 @@ export default function Report() {
   );
 
   return (
-    <div style={{ maxWidth: 1100 }}>
+    <div style={{ maxWidth: 1100, margin: '0 auto' }}>
       <PageHead
         title={finished ? 'Results' : 'Results so far'}
         sub={<>{d.title} · {fmtDate(d.from)} – {fmtDate(d.to)} · {d.weeks} weeks{finished && d.finishReason ? ` · ${d.finishReason}` : ''}{!finished ? ' · the game is still running' : ''}</>}

@@ -138,12 +138,14 @@ export default function Home() {
 const GOALS: Array<{ mode: string; title: string; desc: string; more?: boolean }> = [
   { mode: 'academy', title: 'Learn the basics', desc: 'Short guided lessons on a practice market. Best place to start.' },
   { mode: 'replay', title: 'Replay market history', desc: 'Trade week by week through a chosen or random period.' },
-  { mode: 'sandbox', title: 'Practice freely', desc: 'No time limit and flexible rules.' },
+  { mode: 'sandbox', title: 'Sandbox', desc: 'Everything is on: every instrument, margin and short selling, options and futures. Choose your starting money and play as long as you like.' },
   { mode: 'mystery', title: 'Mystery timeline', desc: 'Dates (and, for real data, company names) are hidden.', more: true },
   { mode: 'crisis', title: 'Crisis survival', desc: 'Get through a difficult period within a loss limit.', more: true },
   { mode: 'portfolio_manager', title: 'Portfolio manager', desc: 'Manage money under position and cash limits.', more: true },
   { mode: 'challenge', title: 'Challenge', desc: 'Identical rules for everyone; results can be compared.', more: true },
 ];
+
+const PRESET_LABELS: Record<string, string> = { beginner: 'Beginner', standard: 'Standard', realistic: 'Realistic', advanced: 'Advanced', everything: 'Everything on' };
 
 const DURATIONS: Array<[string, string]> = [['3m', '3 months'], ['6m', '6 months'], ['1y', '1 year'], ['3y', '3 years'], ['5y', '5 years'], ['unlimited', 'No end date']];
 
@@ -180,7 +182,7 @@ function NewGame({ onCreated, onCancel }: { onCreated: (id: string) => void; onC
   useEffect(() => {
     if (mode === 'academy') setDatasetId('synthetic-training');
     setScenarioId(scenarios[0]?.id ?? '');
-    setPreset(mode === 'academy' ? 'beginner' : 'standard');
+    setPreset(mode === 'academy' ? 'beginner' : mode === 'sandbox' ? 'everything' : 'standard');
     if (mode === 'sandbox') setDuration('unlimited');
     else if (duration === 'unlimited') setDuration('1y');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -303,7 +305,7 @@ function NewGame({ onCreated, onCancel }: { onCreated: (id: string) => void; onC
             <label className="field">
               Rules
               <select value={preset} onChange={(e) => setPreset(e.target.value)} aria-label="Rules">
-                {Object.keys(presets.data.presets).map((k) => <option key={k} value={k}>{k[0].toUpperCase() + k.slice(1)}</option>)}
+                {Object.keys(presets.data.presets).map((k) => <option key={k} value={k}>{PRESET_LABELS[k] ?? k[0].toUpperCase() + k.slice(1)}</option>)}
               </select>
             </label>
           )}

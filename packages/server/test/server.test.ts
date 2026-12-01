@@ -34,6 +34,20 @@ const newGame = async (extra: Record<string, unknown> = {}) => {
 };
 
 describe('game flow', () => {
+  it('the sandbox turns everything on and has no end date', async () => {
+    const id = await newGame({ mode: 'sandbox', preset: 'everything', duration: 'unlimited', startingCapital: '25000' });
+    const g = await json('GET', `/api/games/${id}`);
+    const c = g.body.config;
+    expect(c.accountType).toBe('margin');
+    expect(c.allowShort).toBe(true);
+    expect(c.allowFractional).toBe(true);
+    expect(c.optionsLevel).toBe(4);
+    expect(c.allowFutures).toBe(true);
+    expect(c.durationWeeks).toBeNull();
+    expect(c.startingCapital).toBe('25000');
+    expect([...c.instrumentKinds].sort()).toEqual(['etf', 'future', 'money_market', 'mutual_fund', 'option', 'stock']);
+  });
+
   it('creates a game, trades, advances and reconciles', async () => {
     const id = await newGame();
     const st = (await json('GET', `/api/games/${id}/state`)).body;

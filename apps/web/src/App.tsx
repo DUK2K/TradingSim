@@ -47,8 +47,8 @@ function navModel(hasGame: boolean, game: GameSummary | undefined, easy: boolean
   const trade: NavItem[] = hasGame
     ? [
         { to: '/dashboard', label: 'Overview' },
-        { to: '/markets', label: 'Markets', easy: 'Buy and sell' },
-        { to: '/portfolio', label: 'Portfolio', easy: 'My portfolio' },
+        { to: '/markets', label: 'Markets' },
+        { to: '/portfolio', label: 'Portfolio' },
         ...(game && derivativesOn(game) ? [{ to: '/derivatives', label: 'Options & futures' }] : []),
       ]
     : [];
@@ -68,10 +68,10 @@ function navModel(hasGame: boolean, game: GameSummary | undefined, easy: boolean
   ];
   if (!easy) return { groups: [{ label: '', items: [{ to: '/', label: 'Games' }] }, { label: 'Trade', items: trade }, { label: 'Research', items: research }, { label: 'Review', items: review }, { label: 'General', items: general }].filter((g) => g.items.length), more: [] as NavItem[] };
   const primary: NavItem[] = hasGame
-    ? [trade[0], trade[1], trade[2], { to: '/news', label: 'News' }, { to: '/review', label: 'Weekly review', easy: 'This week’s review' }]
-    : [{ to: '/', label: 'Games', easy: 'My games' }, { to: '/learn', label: 'Learn' }];
+    ? [trade[0], trade[1], trade[2], { to: '/news', label: 'News' }, { to: '/review', label: 'Weekly review' }]
+    : [{ to: '/', label: 'Games' }, { to: '/learn', label: 'Learn' }];
   const more: NavItem[] = hasGame
-    ? [{ to: '/', label: 'Games', easy: 'My games' }, ...trade.slice(3), { to: '/macro', label: 'Economy' }, ...review.slice(1), ...general]
+    ? [{ to: '/', label: 'Games' }, ...trade.slice(3), { to: '/macro', label: 'Economy' }, ...review.slice(1), ...general]
     : [{ to: '/compare', label: 'Compare players' }, { to: '/settings', label: 'Settings & saves' }];
   return { groups: [{ label: '', items: primary }], more };
 }
@@ -109,7 +109,7 @@ function NavMenu({ label, items, easy }: { label: string; items: NavItem[]; easy
         <div className="menu-list">
           {items.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => (isActive ? 'active' : '')} onClick={() => setOpen(false)}>
-              {easy ? i.easy ?? i.label : i.label}
+              {i.label}
             </NavLink>
           ))}
         </div>
@@ -124,7 +124,7 @@ function TopNav() {
   const { groups, more } = navModel(!!gameId, game, easy);
   const link = (i: NavItem) => (
     <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
-      {easy ? i.easy ?? i.label : i.label}
+      {i.label}
     </NavLink>
   );
   const byLabel = (l: string) => groups.find((g) => g.label === l)?.items ?? [];
@@ -197,7 +197,7 @@ function BottomNav() {
   const { groups, more } = navModel(!!gameId, game, easy);
   const all = [...groups.flatMap((g) => g.items), ...more];
   const main: NavItem[] = gameId
-    ? [{ to: '/dashboard', label: 'Overview' }, { to: '/markets', label: 'Markets', easy: 'Trade' }, { to: '/portfolio', label: 'Portfolio' }, { to: '/news', label: 'News' }]
+    ? [{ to: '/dashboard', label: 'Overview' }, { to: '/markets', label: 'Markets' }, { to: '/portfolio', label: 'Portfolio' }, { to: '/news', label: 'News' }]
     : [{ to: '/', label: 'Games' }, { to: '/learn', label: 'Learn' }, { to: '/compare', label: 'Compare' }, { to: '/settings', label: 'Settings' }];
   const rest = all.filter((i) => !main.some((m) => m.to === i.to));
   return (
@@ -206,7 +206,7 @@ function BottomNav() {
         {main.map((i) => (
           <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
             {icon(ICONS[i.to] ?? ICONS.more)}
-            {easy ? i.easy ?? i.label : i.label}
+            {i.label}
           </NavLink>
         ))}
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
@@ -225,7 +225,7 @@ function BottomNav() {
             <div className="body nav">
               {rest.map((i) => (
                 <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}>
-                  {easy ? i.easy ?? i.label : i.label}
+                  {i.label}
                 </NavLink>
               ))}
             </div>
@@ -295,7 +295,7 @@ function Shell() {
     <div className="app">
       <TopBar />
       <div className="main">
-        <main className="content" id="main">
+        <main className={`content${ticket && !ticketDocked ? ' sheet-open' : ''}`} id="main">
           <div className="page">
             {storageWarning() && <div className="banner warn small" role="alert">{storageWarning()}</div>}
             <FictionalNotice />

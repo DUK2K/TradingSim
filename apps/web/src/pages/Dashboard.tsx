@@ -63,10 +63,10 @@ export default function Dashboard() {
     </span>
   );
   const holdings = (
-    <section className="card flush c8" aria-label={easy ? 'Your holdings' : 'Positions'}>
-      <CardHead icon={<Icon name="list" />} title={easy ? 'Your holdings' : 'Positions'}>
+    <section className="card flush c8" aria-label="Holdings">
+      <CardHead icon={<Icon name="list" />} title="Holdings">
         <span className="small muted">{d.positions.length} {d.positions.length === 1 ? 'holding' : 'holdings'}</span>
-        <Link to="/portfolio" className="small">{easy ? 'My portfolio' : 'Portfolio'}</Link>
+        <Link to="/portfolio" className="small">Portfolio</Link>
       </CardHead>
       <DataTable
         rows={d.positions}
@@ -74,7 +74,7 @@ export default function Dashboard() {
         empty={
           <span>
             You don’t own anything yet.{' '}
-            {canTrade && <button className="link" onClick={() => nav('/markets')}>Pick something on {easy ? 'Buy and sell' : 'Markets'}</button>}
+            {canTrade && <button className="link" onClick={() => nav('/markets')}>Pick something on Markets</button>}
           </span>
         }
         columns={
@@ -165,7 +165,7 @@ export default function Dashboard() {
   const market = (span: string, rows: number) => (
     <section className={`card ${span}`} aria-label="Market this week">
       <CardHead icon={<Icon name="chart" />} title="Market this week">
-        <Link to="/markets" className="small">{easy ? 'Buy and sell' : 'All markets'}</Link>
+        <Link to="/markets" className="small">All markets</Link>
       </CardHead>
       <div className="col" style={{ gap: 2 }}>
         {d.market.slice(0, rows).map((m: any) => (
@@ -293,7 +293,7 @@ function AccountCard({ d }: { d: any }) {
       <dl className="substats">
         {easy ? (
           <>
-            <div><dt><Term id="buying-power">Available to spend</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{Number(a.reserved) > 0 ? `${money(a.reserved)} held for waiting orders` : margin ? 'Includes what you can borrow' : 'Cash you can invest'}</span></div>
+            <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{Number(a.reserved) > 0 ? `${money(a.reserved)} held for waiting orders` : margin ? 'Includes what you can borrow' : 'Cash you can invest'}</span></div>
             <div><dt>Invested</dt><dd>{money(a.longValue)}</dd><span className="small muted">{d.positions.length} {d.positions.length === 1 ? 'holding' : 'holdings'}{Number(a.shortValue) > 0 ? ` · short ${money(a.shortValue)}` : ''}</span></div>
             {margin && Number(a.marginLoan) > 0 ? (
               <div><dt><Term id="margin">Borrowed</Term></dt><dd>{money(a.marginLoan)}</dd><span className="small muted">Keep {money(a.maintenanceRequirement)} in equity</span></div>

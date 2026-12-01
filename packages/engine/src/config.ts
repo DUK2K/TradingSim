@@ -72,7 +72,7 @@ export const DURATION_PRESETS: Record<string, number | null> = {
   unlimited: null,
 };
 
-export type PresetName = 'beginner' | 'standard' | 'realistic' | 'advanced';
+export type PresetName = 'beginner' | 'standard' | 'realistic' | 'advanced' | 'everything';
 
 export const PRESETS: Record<PresetName, Partial<SimulationConfig> & { description: string }> = {
   beginner: {
@@ -116,6 +116,18 @@ export const PRESETS: Record<PresetName, Partial<SimulationConfig> & { descripti
     allowFractional: false,
     allowShort: true,
     optionsLevel: 3,
+    allowFutures: true,
+    realism: 'standard',
+    commission: 'era',
+    maxLeverage: 2,
+    instrumentKinds: ['stock', 'etf', 'mutual_fund', 'money_market', 'option', 'future'],
+  },
+  everything: {
+    description: 'Everything on: margin account (up to 2× leverage), short selling, fractional shares, every options strategy and futures.',
+    accountType: 'margin',
+    allowFractional: true,
+    allowShort: true,
+    optionsLevel: 4,
     allowFutures: true,
     realism: 'standard',
     commission: 'era',

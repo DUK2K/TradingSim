@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, enc, gameCmd } from '../api';
 import { useApp, type TicketDraft } from '../context';
-import { fmtDate, kindLabel, money, price, qty as fmtQty } from '../format';
+import { cls, fmtDate, kindLabel, money, pct, price, qty as fmtQty, signedMoney } from '../format';
 import { Term } from './Term';
 import { Badge, CardHead, CloseIcon, Modal } from './ui';
 
@@ -68,14 +68,14 @@ export function OrderTicket({ docked = false }: { docked?: boolean }) {
   const unit = isContract ? 'contracts' : 'shares';
   const unit1 = isContract ? 'contract' : 'share';
   const wholeOnly = !config.allowFractional || isContract;
-  const canDollar = !easy && (config.allowFractional || isFund) && d?.action === 'buy' && d?.type === 'market' && !isContract;
+  const canDollar = (config.allowFractional || isFund) && d?.action === 'buy' && d?.type === 'market' && !isContract;
   const dollars = canDollar && d?.sizeMode === 'dollars';
 
   // Actions that make sense for this position; existing short positions stay manageable in Easy view.
   const actions: Action[] = useMemo(() => {
     if (pos) return pos.side === 'long' ? ['buy', 'sell'] : ['cover', 'short'];
     const canShort = (config.accountType === 'margin' && config.allowShort && !isContract) || (isOption && config.optionsLevel > 0) || (instrumentId.startsWith('FUT|') && config.allowFutures);
-    return canShort && !easy ? ['buy', 'short'] : ['buy'];
+    return canShort ? ['buy', 'short'] : ['buy'];
   }, [pos?.side, config, isContract, isOption, instrumentId, easy]);
   useEffect(() => {
     // Only once holdings are known, so a prefilled Sell is not mistaken for an impossible action.
@@ -299,7 +299,7 @@ export function OrderTicket({ docked = false }: { docked?: boolean }) {
             {/* 1. What */}
             {isContract ? (
               <div>
-                <div className="row tight"><b>{symbol}</b><Badge kind="model">Synthetic, model-priced</Badge></div>
+                <div className="row tight"><b>{symbol}</b><Badge kind="model">Model-priced</Badge></div>
                 {pos && <div className="small muted">You hold {fmtQty(held)} {held === 1 ? unit1 : unit} ({pos.side}).</div>}
               </div>
             ) : (
@@ -487,9 +487,11 @@ function ConfirmOrder(p: { preview: any; draft: TicketDraft; verb: string; unit:
         <div><small>Quantity</small><b>{fmtQty(q)} {q === 1 ? p.unit1 : p.unit}</b></div>
         <div><small>Order</small><b>{d.type === 'market' ? 'Market' : d.type === 'limit' ? `Limit ${price(d.limitPrice)}` : d.type === 'stop' ? `Stop ${price(d.stopPrice)}` : d.type === 'stop_limit' ? 'Stop-limit' : 'Trailing stop'}</b></div>
         <div><small>{p.buySide ? 'Estimated total cost' : 'Estimated proceeds'}</small><b>{money(v.estimatedTotal)}</b></div>
-        <div><small>{p.opening ? 'Available to spend after' : 'Available to spend now'}</small><b>{money(p.opening ? v.buyingPowerAfter : v.buyingPowerBefore)}</b></div>
+        <div><small>{p.opening ? 'Buying power after' : 'Buying power now'}</small><b>{money(p.opening ? v.buyingPowerAfter : v.buyingPowerBefore)}</b></div>
         {weight && <div><small>{p.symbol} share of account</small><b>{(Number(v.positionWeightBefore) * 100).toFixed(1)}% to {(Number(v.positionWeightAfter) * 100).toFixed(1)}%</b></div>}
         {Number(v.marginRequirement) > 0 && <div><small>Margin requirement</small><b>{money(v.marginRequirement)}</b></div>}
+        {v.leverage && <div><small>Leverage after (limit {Number(v.leverage.maxLeverage).toFixed(1)}×)</small><b>{Number(v.leverage.leverageAfter).toFixed(2)}×</b></div>}
+        {v.leverage?.marginCallPrice && <div><small>Margin call if the price {v.leverage.side === 'short' ? 'rises' : 'falls'} to</small><b>{price(v.leverage.marginCallPrice)}</b></div>}
         <div className="note">
           <p>First checked on the next trading day{p.nextSession ? ` (${fmtDate(p.nextSession, { weekday: true })})` : ''}, when you play the week. The reference price is the last close, {price(v.referencePrice)}; these figures are estimates, not guaranteed execution values.</p>
           <p>{typeText[d.type]}</p>
@@ -569,7 +571,7 @@ function EstimatePanel(p: { pristine: boolean; est: Estimate; fresh: boolean; sh
         <dd>{money(shown.estimatedNotional)}</dd>
         <dt>Commission and fees</dt>
         <dd>{costs > 0 ? `${p.buySide ? '+' : '−'}${money(costs)}` : money(0)}</dd>
-        {Number(shown.estimatedImplicitCost) > 0 && !p.easy && (
+        {Number(shown.estimatedImplicitCost) > 0 && (
           <>
             <dt className="small">Spread and slippage (already in the price above)</dt>
             <dd className="small muted">{money(shown.estimatedImplicitCost)}</dd>
@@ -589,12 +591,17 @@ function EstimatePanel(p: { pristine: boolean; est: Estimate; fresh: boolean; sh
       <dl className="kv-list" style={{ marginTop: 8 }}>
         {opening ? (
           <>
-            <dt><Term id="buying-power">Available to spend</Term> after this order</dt>
+            <dt><Term id="buying-power">Buying power</Term> after this order</dt>
             <dd>{money(shown.buyingPowerAfter)}</dd>
+            {Number(shown.buyingPowerFromSales) > 0 && (
+              <dd className="small muted" style={{ gridColumn: '1 / -1', textAlign: 'left' }}>
+                Includes {money(shown.buyingPowerFromSales)} from your waiting sales. Sales execute before purchases on the same day; if a sale raises less, this order is reduced.
+              </dd>
+            )}
           </>
         ) : (
           <>
-            <dt><Term id="buying-power">Available to spend</Term> now</dt>
+            <dt><Term id="buying-power">Buying power</Term> now</dt>
             <dd>{money(shown.buyingPowerBefore)}</dd>
           </>
         )}
@@ -602,8 +609,9 @@ function EstimatePanel(p: { pristine: boolean; est: Estimate; fresh: boolean; sh
       <p className="small muted" style={{ margin: '8px 0 0' }}>
         {opening && reserve > total + 0.005 ? `${money(reserve)} is set aside until the order executes, including a reserve in case the price moves. ` : ''}
         {!opening ? 'Proceeds are added once the sale executes. ' : ''}
-        Executes on the next trading day{p.nextSession ? ` (${fmtDate(p.nextSession)})` : ''}, after you move to the next week; the actual price will differ from this estimate. {p.easy ? '' : shown.executionNote}
+        Executes on the next trading day{p.nextSession ? ` (${fmtDate(p.nextSession)})` : ''}, after you move to the next week; the actual price will differ from this estimate. {shown.executionNote}
       </p>
+      {shown.leverage && <LeveragePanel lv={shown.leverage} symbol={p.symbol} />}
       {shown.warnings?.length > 0 && (
         <ul className="small warn" style={{ margin: '6px 0 0' }}>
           {shown.warnings.map((w: string) => <li key={w}>{w}</li>)}
@@ -620,4 +628,59 @@ export function useTradeLink() {
 
 export function linkFor(id: string) {
   return `#/asset/${enc(id)}`;
+}
+
+/**
+ * Borrowing at a glance, as brokerage order tickets show it: how much the account would control
+ * against the player's own money, leverage against the limit, what a price move would do to the
+ * account, and where a margin call would start. Every figure comes from the engine's preview.
+ */
+function LeveragePanel({ lv, symbol }: { lv: any; symbol: string }) {
+  const gross = Number(lv.grossExposure);
+  const equity = Number(lv.equity);
+  const borrowed = Number(lv.borrowed);
+  // Bar geometry only: the shares of the bar that are own money and borrowed.
+  const ownShare = gross > 0 ? Math.min(1, equity / gross) : 1;
+  const levShare = (x: string) => Math.min(1, Number(x) / Math.max(1, Number(lv.maxLeverage)));
+  const short = lv.side === 'short';
+  return (
+    <section className="lev" aria-label="Leverage after this order">
+      <div className="row between" style={{ marginBottom: 8 }}>
+        <b><Term id="leverage">Leverage</Term> after this order</b>
+        <span className="tnum"><span className="muted">{Number(lv.leverageBefore).toFixed(2)}× →</span> <b>{Number(lv.leverageAfter).toFixed(2)}×</b></span>
+      </div>
+      <div className="lev-meter" role="img" aria-label={`Leverage ${lv.leverageAfter} times of a ${lv.maxLeverage} times limit`}>
+        <i className="fill" style={{ width: `${levShare(lv.leverageAfter) * 100}%` }} />
+        <i className="before" style={{ left: `${levShare(lv.leverageBefore) * 100}%` }} />
+        <span className="one" style={{ left: `${levShare('1') * 100}%` }}>1×</span>
+        <span className="max">limit {Number(lv.maxLeverage).toFixed(1)}×</span>
+      </div>
+      <div className="lev-bar" role="img" aria-label={`Positions ${money(gross)}: own money ${money(Math.min(equity, gross))}, borrowed ${money(borrowed)}`}>
+        <i className="own" style={{ width: `${ownShare * 100}%` }} />
+        {borrowed > 0 && <i className="borrowed" style={{ width: `${(1 - ownShare) * 100}%` }} />}
+      </div>
+      <ul className="lev-legend">
+        <li><i className="own" />Your money <b className="tnum">{money(lv.equity)}</b></li>
+        <li><i className="borrowed" />Borrowed <b className="tnum">{money(lv.borrowed)}</b></li>
+        <li>Positions you control <b className="tnum">{money(lv.grossExposure)}</b></li>
+      </ul>
+      <table className="lev-table">
+        <caption className="small muted">If {symbol} moves by…</caption>
+        <tbody>
+          {lv.scenarios.map((x: any) => (
+            <tr key={x.move}>
+              <th scope="row">{x.move > 0 ? '+' : '−'}{Math.abs(x.move * 100)} %</th>
+              <td className={`tnum ${cls(x.accountChange)}`}>{signedMoney(x.accountChange)}</td>
+              <td className={`tnum ${cls(x.accountChangePct)}`}>{pct(x.accountChangePct, 1)} of your account</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small" style={{ margin: '8px 0 0' }}>
+        {lv.marginCallPrice
+          ? <>Margin call if {symbol} {short ? 'rises' : 'falls'} to <b className="tnum">{price(lv.marginCallPrice)}</b> ({pct(lv.marginCallMove, 0)} from {price(lv.price)}), other holdings unchanged. Positions can then be sold for you.</>
+          : <>No margin call from this position alone: even at a price of zero your equity would cover the requirement.</>}
+      </p>
+    </section>
+  );
 }

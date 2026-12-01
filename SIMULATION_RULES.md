@@ -176,6 +176,17 @@ are already in the fill price and are not posted separately.
   a gap up), the quantity is reduced to the affordable amount; if nothing is
   affordable the order is rejected with reason `insufficient_buying_power`.
 - Working buy orders reserve buying power.
+- **Selling and buying in the same week.** In every session, sales and covers
+  are processed before purchases, so a sale's proceeds can pay for a purchase
+  placed in the same week. At submission, waiting **market** sales of long
+  positions that execute at or before the purchase count towards buying power,
+  valued against the player: the last close less 2 %, less commission and fees,
+  with the margin requirement they free recomputed. Limit and stop sales are not
+  counted because they may not execute. If a sale raises less than counted (a
+  gap down at the open, or the sale is cancelled), the purchase is reduced or
+  rejected at execution as above. Mutual-fund and money-market sales execute at
+  the close, so they fund only purchases that also execute at the close.
+  Settlement rules (§5) still apply to the shares bought.
 
 ## 5. Settlement
 

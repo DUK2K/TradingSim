@@ -96,7 +96,7 @@ export default function Markets() {
   return (
     <div className="markets">
       <div className="page-title" style={{ marginBottom: 12 }}>
-        <h1>{easy ? 'Buy and sell' : 'Markets'}</h1>
+        <h1>Markets</h1>
         <div className="row">
           <span className="small muted">Prices to the close of {fmtDate(game!.decisionDate, { weekday: true })}</span>
           <button className="small" onClick={() => document.getElementById('screener')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Jump to screener</button>
@@ -136,9 +136,8 @@ export default function Markets() {
 function InstrumentHero({ id, row, position, watch, onWatch }: { id: string; row?: any; position?: any; watch: Record<string, string[]>; onWatch: (w: Record<string, string[]>) => void }) {
   const { game, refreshKey, easy, ticket } = useApp();
   const [range, setRange] = useState('366');
-  const [ctype, setCtype] = useState<'candle' | 'line'>(easy ? 'line' : 'candle');
+  const [ctype, setCtype] = useState<'candle' | 'line'>('candle');
   const [ind, setInd] = useState<IndicatorSet>({ sma50: true, volume: true });
-  useEffect(() => setCtype(easy ? 'line' : 'candle'), [easy]);
   const days = Number(range);
   const detail = useAsync<any>(() => api.get(`/api/games/${game!.id}/instruments/${enc(id)}`), [id, game!.id, refreshKey]);
   const bars = useAsync<any>(() => api.get(`/api/games/${game!.id}/instruments/${enc(id)}/bars?days=${days + 300}`), [id, game!.id, refreshKey, days]);
@@ -202,14 +201,14 @@ function InstrumentHero({ id, row, position, watch, onWatch }: { id: string; row
         </div>
         <div className="row hero-tools">
           <Seg value={range} onChange={setRange} options={RANGES} label="Chart period" />
-          {!easy && <Seg value={ctype} onChange={setCtype} options={[['candle', 'Candles'], ['line', 'Line']]} label="Chart type" />}
+          <Seg value={ctype} onChange={setCtype} options={[['candle', 'Candles'], ['line', 'Line']]} label="Chart type" />
         </div>
       </div>
       <div className="price-row">
         <span className="bignum"><span className="cur">$</span>{last !== undefined ? animated.toLocaleString('en-US', { minimumFractionDigits: last < 1 ? 4 : 2, maximumFractionDigits: last < 1 ? 4 : 2 }) : '—'}</span>
         <Change value={m.change1w ?? row?.change1w} text={chgText(m.change1w ?? row?.change1w)} />
         <span className="small muted">last played week</span>
-        {!easy && (
+        {(
           <dl className="hero-stats">
             {weekBars.length > 0 && (
               <>
@@ -224,17 +223,17 @@ function InstrumentHero({ id, row, position, watch, onWatch }: { id: string; row
       </div>
       <div className="hero-chart">
         {bars.loading && !bars.data ? <div className="skeleton" style={{ height: '100%' }} /> : bars.error ? <ErrorBox error={bars.error} onRetry={bars.reload} /> : shown.length < 2 ? <p className="muted">Not enough price history at this date.</p> : (
-          <PriceChart bars={shown} trades={trades} type={ctype} indicators={easy ? { volume: false } : ind} visibleFrom={visibleFrom} lines={lines} future={future} height={340} />
+          <PriceChart bars={shown} trades={trades} type={ctype} indicators={ind} visibleFrom={visibleFrom} lines={lines} future={future} height={340} />
         )}
       </div>
       <div className="row between hero-foot">
-        {!easy ? (
+        {(
           <div className="chips" role="group" aria-label="Indicators">
             {([['sma20', 'SMA 20'], ['sma50', 'SMA 50'], ['sma200', 'SMA 200'], ['bollinger', 'Bollinger'], ['volume', 'Volume'], ['rsi', 'RSI'], ['macd', 'MACD']] as Array<[keyof IndicatorSet, string]>).map(([k, l]) => (
               <button key={k} type="button" className={`chipbtn ${ind[k] ? 'on' : ''}`} aria-pressed={!!ind[k]} onClick={() => toggle(k)}>{l}</button>
             ))}
           </div>
-        ) : <span className="small muted">Line shows daily closing prices. The shaded area is the next week, which has not happened yet.</span>}
+        )}
         <Link to={`/asset/${enc(id)}`} className="small">Research {inst?.symbol}: financials, news and filings</Link>
       </div>
       {position && (
@@ -426,7 +425,7 @@ function Screener({ all, selId, onSelect, onTrade, watch, onWatch }: { all: any[
   );
   return (
     <>
-      <CardHead icon={icon(I.list)} title={<>{easy ? 'Things you can trade' : 'Screener'} <span className="small muted" style={{ fontWeight: 400 }}>{rows.length} of {all.length}</span></>}>
+      <CardHead icon={icon(I.list)} title={<>Screener <span className="small muted" style={{ fontWeight: 400 }}>{rows.length} of {all.length}</span></>}>
         {!easy && <Seg value={tab} onChange={setTab} options={[['screener', 'Table'], ['heatmap', 'Heatmap'], ['watchlists', 'Watchlists']]} label="View" />}
       </CardHead>
       {(easy || tab === 'screener') && (

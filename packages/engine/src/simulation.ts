@@ -82,7 +82,8 @@ import type {
 } from './types.js';
 
 // 0.2.0: split events name the cash paid in lieu of fractional shares, so logs from 0.1.0 with such splits replay to a different hash.
-export const ENGINE_VERSION = '0.2.0';
+// 0.3.0: option and future names no longer end in "(synthetic)" (their model-priced status is shown separately).
+export const ENGINE_VERSION = '0.3.0';
 export const STATE_SCHEMA = 1;
 
 const DIVIDENDS_PAYABLE = 'liability:payable:dividends';
@@ -224,6 +225,10 @@ export interface OrderPreview {
   buyingPowerAfter: string;
   /** buyingPowerBefore − buyingPowerAfter: what the order sets aside until it executes. */
   buyingPowerUsed: string;
+  /** Part of buyingPowerBefore that comes from waiting market sales (SIMULATION_RULES §4.4). */
+  buyingPowerFromSales: string;
+  /** Borrowing and exposure once this order has filled (margin accounts and short sales; null otherwise). */
+  leverage: LeverageView | null;
   marginRequirement: string;
   warnings: string[];
   provenance: string;
@@ -231,6 +236,26 @@ export interface OrderPreview {
   /** Share of account equity in this instrument before and after the order (null for derivatives or zero equity). */
   positionWeightBefore: string | null;
   positionWeightAfter: string | null;
+}
+
+export interface LeverageView {
+  equity: string;
+  /** Absolute value of this position after the order, at the latest close. */
+  positionValue: string;
+  side: 'long' | 'short';
+  /** Long plus short positions after the order. */
+  grossExposure: string;
+  /** grossExposure − equity, when positive: what is controlled beyond the player's own money. */
+  borrowed: string;
+  leverageBefore: string;
+  leverageAfter: string;
+  maxLeverage: string;
+  /** Price of this instrument at which equity would reach the maintenance requirement, or null if none. */
+  marginCallPrice: string | null;
+  /** marginCallPrice relative to the latest close (−0.35 = 35 % lower). */
+  marginCallMove: string | null;
+  price: string;
+  scenarios: Array<{ move: number; accountChange: string; accountChangePct: string }>;
 }
 
 export interface Valuation {
@@ -466,7 +491,7 @@ export class Simulation {
       const inst: Instrument = {
         id,
         symbol: optionSymbol(spec, u.symbol),
-        name: `${u.symbol} ${o.expiry} ${o.strike} ${o.right === 'C' ? 'call' : 'put'} (synthetic)`,
+        name: `${u.symbol} ${o.expiry} ${o.strike} ${o.right === 'C' ? 'call' : 'put'}`,
         kind: 'option',
         assetClass: 'derivative',
         currency: 'USD',
@@ -495,7 +520,7 @@ export class Simulation {
       const inst: Instrument = {
         id,
         symbol: `${root.root} ${f.expiry}`,
-        name: `${root.name} future, expires ${f.expiry} (synthetic)`,
+        name: `${root.name} future, expires ${f.expiry}`,
         kind: 'future',
         assetClass: 'derivative',
         currency: 'USD',
@@ -752,10 +777,56 @@ export class Simulation {
     return r;
   }
 
+  /**
+   * Buying power that waiting market sales of long positions will release before an order
+   * executing in `phase` (SIMULATION_RULES §4: sales are processed before purchases in every
+   * session, so their proceeds can pay for purchases placed in the same week). Valued against
+   * the player: proceeds at the estimated execution price less 2 % (the same buffer purchases
+   * reserve), less commission and fees; the requirement freed is recomputed with the margin model.
+   * Limit and stop sales are not counted (they may not execute). If a sale raises less than this
+   * at execution, the purchase is reduced or rejected there for lack of buying power.
+   */
+  pendingSaleCredit(phase: 'open' | 'close' = 'open', excludeOrderId?: string): Decimal {
+    const sells = this.state.orders.filter(
+      (o) => this.isOpenOrder(o) && o.id !== excludeOrderId && o.action === 'sell' && o.type === 'market' && o.source === 'player' && (phase === 'close' || this.orderPhase(o) === 'open'),
+    );
+    if (!sells.length) return ZERO;
+    const v = this.valuation();
+    const items = v.items.map((it) => ({ ...it }));
+    let cashIn = ZERO;
+    let equityChange = ZERO;
+    for (const o of sells) {
+      const inst = this.instrument(o.instrumentId);
+      const pos = this.state.positions[o.instrumentId];
+      const ref = this.referencePrice(o.instrumentId);
+      if (!inst || !pos || pos.side !== 'long' || !ref) continue;
+      const item = items.find((it) => it.instrumentId === o.instrumentId && it.side === 'long' && it.kind === inst.kind);
+      const qty = dmin(o.quantity.minus(o.filledQuantity), item ? item.quantity : positionQty(pos));
+      if (qty.lte(0)) continue;
+      const spec: OrderSpec = { instrumentId: o.instrumentId, action: 'sell', type: 'market', quantity: qty.toString(), tif: 'day' };
+      const est = this.estimate(spec, this.parseSpec(spec), ref);
+      const proceeds = dmax(ZERO, est.total.minus(est.notional.times('0.02')));
+      const mult = D(inst.multiplier ?? 1);
+      cashIn = cashIn.plus(proceeds);
+      equityChange = equityChange.plus(proceeds.minus(qty.times(ref).times(mult)));
+      if (item) {
+        item.quantity = item.quantity.minus(qty);
+        const req = cashInstrumentRequirement(this.margin, inst.kind, 'long', item.quantity, item.price, item.multiplier);
+        item.initial = req.initial;
+        item.maintenance = req.maintenance;
+        item.exposure = req.exposure;
+      }
+    }
+    if (cashIn.isZero()) return ZERO;
+    const after = assessAccount(this.margin, v.equity.plus(equityChange), v.cash.minus(v.optionCashRequirement).plus(cashIn), items);
+    return money(dmax(ZERO, after.buyingPower.minus(v.risk.buyingPower)));
+  }
+
   /** Account summary at the decision point. */
   account() {
     const v = this.valuation();
     const reserved = this.reservedBuyingPower();
+    const saleCredit = this.pendingSaleCredit('open');
     const settledCash = v.cash.minus(this.state.unsettled.reduce((s, u) => s.plus(u.amount), ZERO));
     return {
       date: this.state.decisionDate,
@@ -769,7 +840,9 @@ export class Simulation {
       longValue: v.longValue,
       shortValue: v.shortValue,
       optionValue: v.optionValue,
-      buyingPower: dmax(ZERO, v.risk.buyingPower.minus(reserved)),
+      buyingPower: dmax(ZERO, v.risk.buyingPower.plus(saleCredit).minus(reserved)),
+      /** Part of buyingPower that comes from waiting market sales (paid when they execute, before purchases). */
+      pendingSaleCredit: saleCredit,
       reserved,
       maintenanceRequirement: v.risk.maintenanceRequirement,
       initialRequirement: v.risk.initialRequirement,
@@ -945,7 +1018,9 @@ export class Simulation {
     // Buying-power check for opening orders.
     const acct = this.account();
     const reservedOther = this.reservedBuyingPower(excludeOrderId);
-    const bpBefore = dmax(ZERO, acct.valuation.risk.buyingPower.minus(reservedOther));
+    // Waiting market sales that execute first count towards what this order can use.
+    const saleCredit = spec.action === 'buy' || spec.action === 'short' ? this.pendingSaleCredit(this.orderPhaseFor(inst), excludeOrderId) : ZERO;
+    const bpBefore = dmax(ZERO, acct.valuation.risk.buyingPower.plus(saleCredit).minus(reservedOther));
     let bpAfter = bpBefore;
     const opening = spec.action === 'buy' || spec.action === 'short';
     if (opening) {
@@ -992,17 +1067,17 @@ export class Simulation {
       warnings.push('A short position has theoretically unlimited loss, pays borrow fees and any dividends, and can be liquidated in a margin call.');
     }
     if (inst.kind === 'option') {
-      warnings.push('Synthetic option: prices come from a pricing model (see Simulation rules §10), not historical quotes.');
+      warnings.push('Model-priced option: prices come from a pricing model (see Simulation rules §10), not historical quotes.');
       if (spec.action === 'short') warnings.push('Writing options can lead to assignment at expiration or, for calls, before an ex-dividend date.');
     }
-    if (inst.kind === 'future') warnings.push('Synthetic future: daily settlement moves cash every session; losses can exceed the initial margin.');
+    if (inst.kind === 'future') warnings.push('Model-priced future: daily settlement moves cash every session; losses can exceed the initial margin.');
     if (acct.equity.gt(0) && opening && est.notional.div(acct.equity).gt('0.25')) {
       warnings.push(`This order is about ${est.notional.div(acct.equity).times(100).toFixed(0)} % of your equity: consider concentration risk.`);
     }
     if (this.config.accountType === 'margin' && opening && bpAfter.lt(est.reserve)) {
       warnings.push('This order uses a large share of your remaining buying power; a moderate adverse move could trigger a margin call.');
     }
-    return { ref, est, bpBefore, bpAfter, warnings };
+    return { ref, est, bpBefore, bpAfter, saleCredit, warnings };
   }
 
   private clonePositions(): Record<string, Position> {
@@ -1141,11 +1216,75 @@ export class Simulation {
       buyingPowerBefore: v.bpBefore.toFixed(2),
       buyingPowerAfter: v.bpAfter.toFixed(2),
       buyingPowerUsed: v.bpBefore.minus(v.bpAfter).toFixed(2),
+      buyingPowerFromSales: v.saleCredit.toFixed(2),
       marginRequirement: marginReq.toFixed(2),
       warnings: v.warnings,
       provenance: inst.provenance,
       executionNote,
       ...this.weightsAround(inst, spec.action, v.est.qty, v.ref),
+      leverage: this.leverageView(inst, spec.action, v.est.qty, v.ref),
+    };
+  }
+
+  /**
+   * What borrowing this order implies, valued at the latest close with other positions unchanged:
+   * positions controlled against the player's own money (equity), leverage before and after,
+   * the price of this instrument at which equity would fall to the maintenance requirement
+   * (a margin call), and the change in account value if its price moved by ±10 % or ±20 %.
+   * Only for margin accounts and short sales of shares; options and futures have their own pages.
+   */
+  private leverageView(inst: Instrument, action: OrderAction, qty: Decimal, refPrice: Decimal): LeverageView | null {
+    if (inst.kind === 'option' || inst.kind === 'future' || inst.kind === 'money_market') return null;
+    if (this.config.accountType !== 'margin' && action !== 'short') return null;
+    const v = this.valuation();
+    const equity = v.equity;
+    if (equity.lte(0)) return null;
+    const mark = v.marks.find((m) => m.instrumentId === inst.id);
+    const price = mark ? mark.price : refPrice;
+    const mult = D(inst.multiplier ?? 1);
+    const pos = this.state.positions[inst.id];
+    const held = pos ? positionQty(pos).abs() : ZERO;
+    const signedHeld = pos?.side === 'short' ? held.negated() : held;
+    const delta = action === 'buy' || action === 'cover' ? qty : qty.negated();
+    const signedAfter = signedHeld.plus(delta);
+    const valueBefore = signedHeld.times(price).times(mult);
+    const valueAfter = signedAfter.times(price).times(mult);
+    const grossAfter = v.risk.grossExposure.minus(valueBefore.abs()).plus(valueAfter.abs());
+    const others = v.items.filter((it) => it.instrumentId !== inst.id);
+    const maintOthers = others.reduce((a, it) => a.plus(it.maintenance), ZERO);
+    // Margin-call price for this instrument, other positions held constant.
+    let callPrice: Decimal | null = null;
+    const q = signedAfter.abs().times(mult);
+    if (q.gt(0)) {
+      if (signedAfter.gt(0)) {
+        // E + Q(P − P0) = R + m Q P  →  P = (R − E + Q P0) / (Q (1 − m))
+        const m = this.margin.longMaintenance;
+        const p = maintOthers.minus(equity).plus(q.times(price)).div(q.times(ONE.minus(m)));
+        callPrice = p.gt(0) ? p : null;
+      } else {
+        // E − Q(P − P0) = R + s Q P  →  P = (E + Q P0 − R) / (Q (1 + s))
+        const sm = this.margin.shortMaintenance;
+        const p = equity.plus(q.times(price)).minus(maintOthers).div(q.times(ONE.plus(sm)));
+        callPrice = p.gt(0) ? p : null;
+      }
+    }
+    const scenarios = [-0.2, -0.1, 0.1, 0.2].map((move) => {
+      const change = valueAfter.times(move);
+      return { move, accountChange: change.toFixed(2), accountChangePct: change.div(equity).toFixed(4) };
+    });
+    return {
+      equity: equity.toFixed(2),
+      positionValue: valueAfter.abs().toFixed(2),
+      side: signedAfter.lt(0) ? 'short' : 'long',
+      grossExposure: grossAfter.toFixed(2),
+      borrowed: dmax(ZERO, grossAfter.minus(equity)).toFixed(2),
+      leverageBefore: v.risk.grossExposure.div(equity).toFixed(2),
+      leverageAfter: grossAfter.div(equity).toFixed(2),
+      maxLeverage: this.margin.maxLeverage.toFixed(2),
+      marginCallPrice: callPrice ? callPrice.toFixed(2) : null,
+      marginCallMove: callPrice && price.gt(0) ? callPrice.div(price).minus(1).toFixed(4) : null,
+      price: price.toFixed(4),
+      scenarios,
     };
   }
 
@@ -1898,7 +2037,11 @@ export class Simulation {
   // ---- orders ----------------------------------------------------------------
 
   private orderPhase(o: Order): 'open' | 'close' {
-    const inst = this.instrument(o.instrumentId);
+    return this.orderPhaseFor(this.instrument(o.instrumentId));
+  }
+
+  /** Mutual funds and money-market funds trade at the session's close; everything else at the open. */
+  private orderPhaseFor(inst: Instrument | undefined): 'open' | 'close' {
     return inst?.kind === 'mutual_fund' || inst?.kind === 'money_market' ? 'close' : 'open';
   }
 
@@ -1960,7 +2103,7 @@ export class Simulation {
       const buy = isBuySide(o.action);
       const quote = buy ? mid.plus(hs) : dmax(ZERO, mid.minus(hs));
       if (o.type === 'market' || (o.type === 'limit' && (buy ? quote.lte(o.limitPrice!) : quote.gte(o.limitPrice!)))) {
-        match = { filled: true, atOpen: true, referencePrice: mid, price: quote, rule: `Synthetic option: opening model price ${mid.toFixed(2)} ${buy ? '+' : '−'} half-spread ${hs.toFixed(2)}` };
+        match = { filled: true, atOpen: true, referencePrice: mid, price: quote, rule: `Option model price at the open ${mid.toFixed(2)} ${buy ? '+' : '−'} half-spread ${hs.toFixed(2)}` };
       } else {
         o.history.push({ date: d, event: 'not_filled', detail: `Model ${buy ? 'ask' : 'bid'} ${quote.toFixed(2)} vs limit ${o.limitPrice?.toFixed(2)}` });
         return;

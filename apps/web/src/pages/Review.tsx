@@ -39,7 +39,7 @@ export default function Review() {
       </div>
       <dl className="substats">
         <div><dt>Portfolio value</dt><dd>{money(r.portfolio.endEquity)}</dd><span className="small muted">at the close of {fmtDate(r.to)}</span></div>
-        <div><dt>Trading costs</dt><dd>{money(r.costs.total)}</dd><span className="small muted">{easy ? 'Commissions, fees and spreads' : `Commissions ${money(r.costs.commissions)}, fees ${money(r.costs.fees)}, spread and slippage ${money(r.costs.implicit)}`}</span></div>
+        <div><dt>Trading costs</dt><dd>{money(r.costs.total)}</dd><span className="small muted">{`Commissions ${money(r.costs.commissions)}, fees ${money(r.costs.fees)}, spread and slippage ${money(r.costs.implicit)}`}</span></div>
         <div><dt>Income</dt><dd className={cls(r.income.received)}>{money(r.income.received)}</dd><span className="small muted">{r.income.charges > 0 ? `Charges ${money(r.income.charges)}` : 'Dividends and interest'}</span></div>
       </dl>
       <p className="small muted" style={{ margin: '14px 0 0' }}>Uses only what was known by the end of this week. Links between news and prices are possible explanations, not certainties.</p>
@@ -71,7 +71,7 @@ export default function Review() {
         { key: 'd', label: 'Date', render: (f: any) => <span className="nowrap">{fmtDate(f.date)}</span> },
         { key: 'i', label: 'Instrument', render: (f: any) => <span className="row tight" style={{ flexWrap: 'nowrap' }}><IdBadge symbol={f.symbol ?? f.instrumentId} small /><b>{f.symbol ?? f.instrumentId}</b></span> },
         { key: 'a', label: 'Action', render: (f: any) => f.action[0].toUpperCase() + f.action.slice(1) },
-        { key: 'q', label: easy ? 'Shares' : 'Qty', render: (f: any) => qty(f.quantity), num: true },
+        { key: 'q', label: 'Quantity', render: (f: any) => qty(f.quantity), num: true },
         { key: 'p', label: 'Price', render: (f: any) => price(f.price), num: true },
         { key: 'c', label: 'Costs', render: (f: any) => money(f.totalCost), num: true },
         { key: 'r', label: 'How it filled', render: (f: any) => <span className="muted small">{f.rule}</span> },

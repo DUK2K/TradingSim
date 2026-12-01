@@ -115,7 +115,7 @@ export function provenanceLabel(p: string): string {
       data_derived: 'Data-derived notice',
       educational_summary: 'Educational summary',
       synthetic: 'Synthetic',
-      model: 'Model-priced (synthetic)',
+      model: 'Model-priced',
       derived: 'Derived',
     } as Record<string, string>
   )[p] ?? p;
