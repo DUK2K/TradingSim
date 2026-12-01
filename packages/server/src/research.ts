@@ -85,6 +85,14 @@ export function positions(sim: Simulation) {
       option: derived?.option ?? null,
       future: derived?.future ? { root: derived.future.root, expiry: derived.future.expiry, multiplier: derived.future.multiplier } : null,
       openedOn: pos?.lots[0]?.openDate ?? null,
+      // FIFO order: the first lot is the one a sale (or cover) consumes first.
+      lots: isFuture
+        ? []
+        : (pos?.lots ?? []).map((l) => {
+            const value = l.quantity.times(m.price).times(mult);
+            const cost = l.basis;
+            return { openDate: l.openDate, quantity: l.quantity.toString(), unitCost: l.unitBasis.div(mult).toFixed(4), cost: cost.toFixed(2), value: value.toFixed(2), unrealizedPnl: (long ? value.minus(cost) : cost.minus(value)).toFixed(2) };
+          }),
     };
   });
 }
@@ -124,6 +132,18 @@ export function fillView(sim: Simulation, f: Simulation['state']['fills'][number
   return { ...f, symbol: sim.instrument(f.instrumentId)?.symbol ?? f.instrumentId, name: sim.instrument(f.instrumentId)?.name ?? '' };
 }
 
+/** Unrealised gain or loss over all open positions (futures settle daily into cash, so they add nothing here). */
+function unrealizedTotal(sim: Simulation) {
+  let total = ZERO;
+  for (const m of sim.valuation().marks) {
+    const pos = sim.state.positions[m.instrumentId];
+    if (!pos || sim.instrument(m.instrumentId)?.kind === 'future') continue;
+    const basis = positionBasis(pos);
+    total = total.plus(pos.side === 'long' ? m.marketValue.minus(basis) : basis.minus(m.marketValue.abs()));
+  }
+  return total;
+}
+
 export function accountView(sim: Simulation) {
   const a = sim.account();
   const L = sim.state.ledger;
@@ -160,6 +180,11 @@ export function accountView(sim: Simulation) {
     borrowFees: balance(L, ACCT.borrow).toFixed(2),
     marginInterest: balance(L, ACCT.marginInterest).toFixed(2),
     futuresPnl: balance(L, ACCT.futuresPnl).negated().toFixed(2),
+    // Totals the Portfolio page shows, computed here so the interface never derives financial figures itself.
+    costsPaid: balance(L, ACCT.commissions).plus(balance(L, ACCT.fees)).plus(balance(L, ACCT.borrow)).plus(balance(L, ACCT.marginInterest)).toFixed(2),
+    unrealizedPnl: unrealizedTotal(sim).toFixed(2),
+    grossExposurePct: a.equity.gt(0) ? r4(a.grossExposure.div(a.equity).toNumber()) : null,
+    netExposurePct: a.equity.gt(0) ? r4(a.netExposure.div(a.equity).toNumber()) : null,
     accountType: sim.config.accountType,
   };
 }
@@ -250,6 +275,8 @@ export function explorer(sim: Simulation, md: MarketData) {
         capBucket: (i.attrs?.capBucket as string) ?? null,
         price: r4(m.price),
         change1d: r4(m.change1d),
+        change1w: r4(m.change1w),
+        spark: m.spark ?? [],
         return1m: r4(m.return1m),
         return1y: r4(m.return1y),
         ytd: r4(m.ytd),

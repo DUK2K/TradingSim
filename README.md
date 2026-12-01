@@ -18,8 +18,8 @@ Open **<https://duk2k.github.io/TradingSim/>** and share the link with anyone.
 The whole simulator runs inside the page: profiles and games are saved in each
 player's own browser, on that device only, and nothing is sent to a server.
 
-- Includes the **synthetic training market** (fictional companies, labelled
-  everywhere). Real market data cannot be published because of provider
+- Includes the **synthetic training market** (fictional companies; each game
+  says so once when it starts). Real market data cannot be published because of provider
   licences; for real market history use option 2.
 - To back up a game or move it to another browser or computer, export its
   session log (Settings → *Complete session log*) and import it on the
@@ -113,8 +113,9 @@ npm run build:standalone && npm run test:e2e:standalone   # browser-only build
   the −1,000 / −100 / +100 / +1,000 buttons, the panel shows the reference
   price and its date, trade value, commission and fees, the estimated total
   (or proceeds for a sale) and the money left to spend, all from the
-  simulation's own order preview. Nothing is ordered until you press Place
-  order; orders execute on the next trading day.
+  simulation's own order preview. Quick sizes (10 %, 25 %, 50 %, Max) use the
+  engine's own buying-power check. Nothing is ordered until you confirm it in
+  "Check your order"; orders execute on the next trading day.
 - Weekly rounds over daily data with the NYSE calendar, a strict
   point-in-time view (no look-ahead in prices, news, releases, filings or
   metadata) and deterministic, replayable simulations.

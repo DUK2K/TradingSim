@@ -75,12 +75,15 @@ async function main() {
     });
     await step('buy through the order panel and advance a week', async () => {
       await go('/markets');
-      await page.getByRole('cell', { name: /SMKT/ }).first().click();
-      await page.getByText('Key facts').waitFor();
-      await page.getByRole('button', { name: 'Buy', exact: true }).click();
+      // Markets selects the instrument and docks the order panel beside it.
+      await page.getByRole('cell', { name: 'Synthetic Total Market ETF' }).first().click();
+      await page.getByRole('heading', { name: 'Synthetic Total Market ETF' }).waitFor();
+      // Easy view, nothing held: buying is the only direction, so there is no Buy/Sell switch.
       await page.locator('#ticket-qty').fill('25');
       await page.locator('#est-msg').getByText('Estimated total cost').waitFor();
-      await page.getByRole('button', { name: /^Place order/ }).click();
+      await page.getByRole('button', { name: /^Review order/ }).click();
+      await page.getByRole('heading', { name: 'Check your order' }).waitFor();
+      await page.locator('.modal').getByRole('button', { name: /^Place buy order$/ }).click();
       await page.getByText(/is waiting to execute/).waitFor();
       await page.getByRole('button', { name: 'Done' }).click();
       await page.getByRole('button', { name: 'Go to next week' }).first().click();
@@ -92,9 +95,11 @@ async function main() {
       await page.reload();
       await go('/portfolio');
       await page.getByRole('heading', { name: 'My portfolio' }).waitFor({ timeout: 60000 });
-      await page.getByRole('cell', { name: /SMKT/ }).first().waitFor();
-      const top = await page.locator('header.topbar').innerText();
-      if (!/Week 1 of 52/.test(top)) throw new Error(`Expected week 1 of 52 after reload, top bar shows: ${top}`);
+      await page.locator('.hrow', { hasText: 'SMKT' }).first().waitFor();
+      // The week pill names the next week to play; its ring counts the weeks already played.
+      await page.getByRole('img', { name: '1 of 52 weeks played' }).waitFor();
+      const pill = await page.locator('.weekpill').innerText();
+      if (!/Week 2 of 52/.test(pill)) throw new Error(`Expected "Week 2 of 52" next after one played week and a reload, the week pill shows: ${pill}`);
     });
     await step('advance ten more weeks', async () => {
       for (let i = 2; i <= 11; i++) {

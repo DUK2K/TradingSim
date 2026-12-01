@@ -223,6 +223,9 @@ export interface OrderPreview {
   warnings: string[];
   provenance: string;
   executionNote: string;
+  /** Share of account equity in this instrument before and after the order (null for derivatives or zero equity). */
+  positionWeightBefore: string | null;
+  positionWeightAfter: string | null;
 }
 
 export interface Valuation {
@@ -1135,7 +1138,63 @@ export class Simulation {
       warnings: v.warnings,
       provenance: inst.provenance,
       executionNote,
+      ...this.weightsAround(inst, spec.action, v.est.notional),
     };
+  }
+
+  private weightsAround(inst: Instrument, action: OrderAction, notional: Decimal): { positionWeightBefore: string | null; positionWeightAfter: string | null } {
+    const none = { positionWeightBefore: null, positionWeightAfter: null };
+    if (inst.kind === 'option' || inst.kind === 'future') return none;
+    const val = this.valuation();
+    if (val.equity.lte(0)) return none;
+    const mark = val.marks.find((m) => m.instrumentId === inst.id);
+    const side = this.state.positions[inst.id]?.side;
+    const before = mark ? (side === 'short' ? mark.marketValue.abs().negated() : mark.marketValue) : ZERO;
+    const after = action === 'buy' || action === 'cover' ? before.plus(notional) : before.minus(notional);
+    return { positionWeightBefore: before.abs().div(val.equity).toFixed(4), positionWeightAfter: after.abs().div(val.equity).toFixed(4) };
+  }
+
+  /**
+   * The largest quantity this order could have and still be accepted now, found
+   * with the same validation as order entry (buying power and its reserve,
+   * commissions, holdings, mandate limits), so a "Max" button can never
+   * disagree with the engine. Closing orders are limited by the position held.
+   */
+  maxOrderQuantity(spec: Omit<OrderSpec, 'quantity' | 'notional'>): { quantity: string; limitedBy: 'position' | 'buying_power' | 'rules' } {
+    this.assertActive();
+    const held = positionQty(this.state.positions[spec.instrumentId]);
+    if (spec.action === 'sell' || spec.action === 'cover') return { quantity: held.toString(), limitedBy: 'position' };
+    return this.transientDerived(() => {
+      const inst = this.instrument(spec.instrumentId, this.view()) ?? this.ensureDerived(spec.instrumentId, this.view())?.instrument;
+      const fractional = !!this.config.allowFractional && inst?.kind !== 'option' && inst?.kind !== 'future';
+      const step = fractional ? D('0.000001') : ONE;
+      let limitedBy: 'buying_power' | 'rules' = 'buying_power';
+      const ok = (q: Decimal) => {
+        try {
+          this.validateSpec({ ...spec, quantity: q.toString() } as OrderSpec, this.parseSpec({ ...spec, quantity: q.toString() } as OrderSpec));
+          return true;
+        } catch (e) {
+          if (e instanceof SimulationError && e.code !== 'insufficient_buying_power') limitedBy = 'rules';
+          return false;
+        }
+      };
+      if (!ok(step)) return { quantity: '0', limitedBy };
+      let lo = step;
+      let hi = step.times(2);
+      while (ok(hi)) {
+        lo = hi;
+        hi = hi.times(2);
+        if (hi.gt(1e12)) return { quantity: lo.toString(), limitedBy };
+      }
+      // lo is accepted, hi is not: bisect on the step grid.
+      while (hi.minus(lo).gt(step)) {
+        const mid = lo.plus(hi).div(2).div(step).floor().times(step);
+        if (mid.lte(lo)) break;
+        if (ok(mid)) lo = mid;
+        else hi = mid;
+      }
+      return { quantity: lo.toString(), limitedBy };
+    });
   }
 
   placeOrder(spec: OrderSpec, sourceIn?: OrderSource): { order: Order; warnings: string[] } {

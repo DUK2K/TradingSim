@@ -1,6 +1,6 @@
 /**
  * Measures the colour contrast of the design tokens in styles.css against
- * WCAG 2.1 AA: 4.5:1 for text (including secondary labels and chart text,
+ * WCAG 2.1 AA, for the default purple theme and the optional light theme: 4.5:1 for text (including secondary labels and chart text,
  * which use --text-2), 3:1 for form-control borders and the focus ring.
  */
 import { readFileSync } from 'node:fs';
@@ -24,17 +24,17 @@ export function contrast(a: string, b: string) {
   return (x + 0.05) / (y + 0.05);
 }
 
-const light = tokens(':root');
-const dark = { ...light, ...tokens(':root.dark') };
+const purple = tokens(':root');
+const light = { ...purple, ...tokens(':root.light') };
 const TEXT = ['text', 'text-2', 'text-3', 'accent', 'pos', 'neg', 'warn', 'synthetic'];
 const BACKGROUNDS = ['bg', 'surface', 'surface-2'];
 
 describe.each([
+  ['purple (default)', purple],
   ['light', light],
-  ['dark', dark],
 ])('%s theme', (_name, t) => {
   it('has every token the checks need', () => {
-    for (const k of [...TEXT, ...BACKGROUNDS, 'accent-ink', 'accent-soft', 'pos-soft', 'neg-soft', 'warn-soft', 'synthetic-soft', 'line-strong']) expect(t[k], k).toMatch(/^#/);
+    for (const k of [...TEXT, ...BACKGROUNDS, 'accent-ink', 'accent-soft', 'accent-2', 'pos-soft', 'neg-soft', 'warn-soft', 'synthetic-soft', 'line-strong', 'buy-ink', 'surface-3']) expect(t[k], k).toMatch(/^#/);
   });
   it.each(TEXT.flatMap((fg) => BACKGROUNDS.map((bg) => [fg, bg])))('text %s on %s meets 4.5:1', (fg, bg) => {
     expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
@@ -54,9 +54,11 @@ describe.each([
     expect(contrast(t[fg], t[bg])).toBeGreaterThanOrEqual(4.5);
   });
   it('buy and sell buttons have readable labels', () => {
-    const ink = _name === 'light' ? t.surface : '#0b1117';
-    expect(contrast(ink, t.pos)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(ink, t.neg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['buy-ink'], t.pos)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['buy-ink'], t.neg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('the secondary accent and text stay readable on hover and raised surfaces', () => {
+    for (const fg of ['text', 'text-2', 'accent', 'accent-2']) expect(contrast(t[fg], t['surface-3']), fg).toBeGreaterThanOrEqual(4.5);
   });
   it('form borders and the focus ring meet 3:1 against surfaces', () => {
     expect(contrast(t['line-strong'], t.surface)).toBeGreaterThanOrEqual(3);

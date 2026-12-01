@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../context';
+import { useSegIndicator } from './ui';
 
 /** Global Easy / Full switch. It changes how much is shown, never the game or its rules. */
 export function ModeSwitch() {
@@ -7,6 +8,7 @@ export function ModeSwitch() {
   const [info, setInfo] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const uid = useId();
+  const seg = useSegIndicator<HTMLDivElement>(view);
   useEffect(() => {
     if (!info) return;
     const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setInfo(false);
@@ -15,7 +17,8 @@ export function ModeSwitch() {
   }, [info]);
   return (
     <div className="modeswitch" ref={ref} style={{ position: 'relative' }}>
-      <div className="seg" role="radiogroup" aria-label="Interface: Easy (simplified) or Full" aria-describedby={uid}>
+      <div className="seg" ref={seg} role="radiogroup" aria-label="Interface: Easy (simplified) or Full" aria-describedby={uid}>
+        <span className="ind" aria-hidden />
         {(['easy', 'full'] as const).map((v) => (
           <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
             {v === 'easy' ? 'Easy' : 'Full'}
@@ -23,7 +26,7 @@ export function ModeSwitch() {
         ))}
       </div>
       <button type="button" className="link why" onClick={() => setInfo((v) => !v)} aria-expanded={info} aria-controls={uid}>
-        {view === 'easy' ? 'Simplified view' : 'All details'} <span aria-hidden>ⓘ</span>
+        {view === 'easy' ? 'Simplified' : 'All details'}
       </button>
       <div id={uid} role="note" className={info ? 'tooltip' : 'visually-hidden'} style={info ? { position: 'absolute', top: '110%', right: 0, width: 300 } : undefined}>
         <b>Easy or Full view</b>

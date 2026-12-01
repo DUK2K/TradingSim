@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useApp } from '../context';
 import { provenanceLabel } from '../format';
 
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | undefined; error: Error | undefined; loading: boolean; reload: () => void } {
@@ -109,6 +110,10 @@ export function Stat({ label, value, sub, className }: { label: ReactNode; value
 }
 
 export function Badge({ kind, children }: { kind: string; children?: ReactNode }) {
+  const { game } = useApp();
+  // In a game on the fictional practice market everything is synthetic: that is said once when the game
+  // opens (FictionalNotice), so repeating it on every item adds nothing.
+  if (game?.dataset?.synthetic && (kind === 'synthetic' || kind === 'model')) return null;
   return <span className={`badge ${kind}`}>{children ?? provenanceLabel(kind)}</span>;
 }
 
@@ -144,19 +149,94 @@ export function Tabs<T extends string>({ value, onChange, options }: { value: T;
   );
 }
 
-export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: Array<[T, ReactNode]> }) {
+/**
+ * Positions the sliding highlight (`.ind`) of a segmented control under its
+ * selected button, and keeps it there when the layout changes.
+ */
+export function useSegIndicator<E extends HTMLElement>(dep: unknown) {
+  const ref = useRef<E>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const ind = el.querySelector<HTMLElement>(':scope > .ind');
+      const on = el.querySelector<HTMLElement>(':scope > button.on');
+      if (!ind) return;
+      ind.style.opacity = on ? '1' : '0';
+      if (on) {
+        ind.style.left = `${on.offsetLeft}px`;
+        ind.style.width = `${on.offsetWidth}px`;
+      }
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [dep]);
+  return ref;
+}
+
+export function Seg<T extends string>({ value, onChange, options, className = '', label }: { value: T; onChange: (v: T) => void; options: Array<[T, ReactNode]>; className?: string; label?: string }) {
+  const ref = useSegIndicator<HTMLDivElement>(value);
   return (
-    <div className="seg">
-      {options.map(([k, label]) => (
-        <button key={k} type="button" className={value === k ? 'on' : ''} onClick={() => onChange(k)}>
-          {label}
+    <div className={`seg ${className}`} ref={ref} role="group" aria-label={label}>
+      <span className="ind" aria-hidden />
+      {options.map(([k, l]) => (
+        <button key={k} type="button" className={value === k ? 'on' : ''} aria-pressed={value === k} onClick={() => onChange(k)}>
+          {l}
         </button>
       ))}
     </div>
   );
 }
 
-export function Modal({ title, onClose, children, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export const CloseIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+    <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+);
+
+/** Card heading with a round icon, a title and optional controls on the right. */
+export function CardHead({ icon, title, children }: { icon?: ReactNode; title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="card-h">
+      <h2>
+        {icon && <span className="ico" aria-hidden>{icon}</span>}
+        {title}
+      </h2>
+      {children && <div className="end">{children}</div>}
+    </div>
+  );
+}
+
+const ID_COLOURS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)'];
+/** Round identifier for an instrument (letters, not a company logo). */
+export function IdBadge({ symbol, small }: { symbol: string; small?: boolean }) {
+  let h = 0;
+  for (const c of symbol) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return (
+    <span className={`idbadge ${small ? 'sm' : ''}`} style={{ background: ID_COLOURS[h % ID_COLOURS.length] }} aria-hidden>
+      {symbol.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
+
+/** A change shown as a coloured chip with an arrow (the sign is always written too). */
+export function Change({ value, text }: { value: number | null | undefined; text: string }) {
+  const dir = value === null || value === undefined || value === 0 ? '' : value > 0 ? 'up' : 'down';
+  return (
+    <span className={`chg ${dir}`}>
+      {dir && (
+        <svg viewBox="0 0 10 10" aria-hidden>
+          <path d={dir === 'up' ? 'M2 7l3-4 3 4' : 'M2 3l3 4 3-4'} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      )}
+      {text}
+    </span>
+  );
+}
+
+export function Modal({ title, onClose, children, wide, narrow }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; narrow?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', h);
@@ -165,11 +245,11 @@ export function Modal({ title, onClose, children, wide }: { title: ReactNode; on
   return (
     <>
       <div className="overlay" onClick={onClose} />
-      <div className="modal" role="dialog" aria-modal="true" style={wide ? { width: 'min(1000px, 96vw)' } : undefined}>
+      <div className={`modal ${narrow ? 'narrow' : ''}`} role="dialog" aria-modal="true" style={wide ? { width: 'min(1000px, 96vw)' } : undefined}>
         <header>
           <h2 style={{ margin: 0 }}>{title}</h2>
-          <button className="ghost" onClick={onClose} aria-label="Close">
-            ✕
+          <button className="ghost icon-btn" onClick={onClose} aria-label="Close">
+            <CloseIcon />
           </button>
         </header>
         <div className="body">{children}</div>
@@ -185,8 +265,8 @@ export function Drawer({ title, onClose, children }: { title: ReactNode; onClose
       <aside className="drawer" role="dialog">
         <header>
           <h2 style={{ margin: 0 }}>{title}</h2>
-          <button className="ghost" onClick={onClose} aria-label="Close">
-            ✕
+          <button className="ghost icon-btn" onClick={onClose} aria-label="Close">
+            <CloseIcon />
           </button>
         </header>
         <div className="body">{children}</div>
@@ -204,7 +284,7 @@ export interface Column<T> {
   className?: string;
 }
 
-export function DataTable<T>({ rows, columns, onRow, empty = 'Nothing to show.', initialSort, maxRows }: { rows: T[]; columns: Column<T>[]; onRow?: (row: T) => void; empty?: ReactNode; initialSort?: { key: string; dir: 1 | -1 }; maxRows?: number }) {
+export function DataTable<T>({ rows, columns, onRow, rowClass, empty = 'Nothing to show.', initialSort, maxRows }: { rows: T[]; columns: Column<T>[]; onRow?: (row: T) => void; rowClass?: (row: T) => string; empty?: ReactNode; initialSort?: { key: string; dir: 1 | -1 }; maxRows?: number }) {
   const [sort, setSort] = useState(initialSort);
   const sorted = useMemo(() => {
     if (!sort) return rows;
@@ -221,22 +301,40 @@ export function DataTable<T>({ rows, columns, onRow, empty = 'Nothing to show.',
   }, [rows, sort, columns]);
   if (!rows.length) return <Empty>{empty}</Empty>;
   const shown = maxRows ? sorted.slice(0, maxRows) : sorted;
+  const sortBy = (c: Column<T>) => c.sort && setSort((s) => ({ key: c.key, dir: s?.key === c.key ? ((-s.dir) as 1 | -1) : -1 }));
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} className={`${c.num ? 'num' : ''} ${c.sort ? 'sortable' : ''}`} onClick={() => c.sort && setSort((s) => ({ key: c.key, dir: s?.key === c.key ? ((-s.dir) as 1 | -1) : -1 }))}>
+              <th
+                key={c.key}
+                className={`${c.num ? 'num' : ''} ${c.sort ? 'sortable' : ''}`}
+                aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
+                tabIndex={c.sort ? 0 : undefined}
+                onClick={() => sortBy(c)}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), sortBy(c))}
+              >
                 {c.label}
-                {sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}
+                {sort?.key === c.key && (
+                  <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden style={{ marginLeft: 5, verticalAlign: 1 }}>
+                    <path d={sort.dir === 1 ? 'M1 5.5L4 2.5L7 5.5' : 'M1 2.5L4 5.5L7 2.5'} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                )}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {shown.map((r, i) => (
-            <tr key={i} className={onRow ? 'clickable' : ''} onClick={() => onRow?.(r)}>
+            <tr
+              key={i}
+              className={`${onRow ? 'clickable' : ''} ${rowClass?.(r) ?? ''}`}
+              onClick={() => onRow?.(r)}
+              tabIndex={onRow ? 0 : undefined}
+              onKeyDown={onRow ? (e) => e.key === 'Enter' && e.target === e.currentTarget && onRow(r) : undefined}
+            >
               {columns.map((c) => (
                 <td key={c.key} className={`${c.num ? 'num' : ''} ${c.className ?? ''}`}>
                   {c.render(r)}

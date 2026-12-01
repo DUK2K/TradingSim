@@ -123,7 +123,7 @@ export class GameManager {
 
   createProfile(name: string) {
     const id = randomUUID();
-    this.store.db.run('INSERT INTO profiles (id, name, created_at, settings) VALUES (?,?,?,?)', id, name, now(), JSON.stringify({ theme: 'light', hints: true, watchlists: { Default: [] } }));
+    this.store.db.run('INSERT INTO profiles (id, name, created_at, settings) VALUES (?,?,?,?)', id, name, now(), JSON.stringify({ hints: true, watchlists: { Default: [] } }));
     return this.listProfiles().find((p) => p.id === id)!;
   }
 
@@ -163,7 +163,7 @@ export class GameManager {
     const sessions = cal.sessionsBetween(weekStart(start), addDays(weekStart(start), 6));
     if (!sessions.length) throw new GameError(400, 'invalid', 'The chosen start week has no trading sessions');
     const b = benchmarkIdsFor(md);
-    const benchmarks = defaultBenchmarks({ sp500: md.instrument(b.sp500) ? b.sp500 : undefined, nasdaq100: md.instrument(b.nasdaq100) ? b.nasdaq100 : undefined, broad: md.instrument(b.broad) ? b.broad : undefined, bonds: md.instrument(b.bonds) ? b.bonds : undefined });
+    const benchmarks = defaultBenchmarks({ sp500: md.instrument(b.sp500) ? b.sp500 : undefined, nasdaq100: md.instrument(b.nasdaq100) ? b.nasdaq100 : undefined, broad: md.instrument(b.broad) ? b.broad : undefined, bonds: md.instrument(b.bonds) ? b.bonds : undefined, fictional: md.info().synthetic });
     if (input.customBenchmarkId) {
       if (!md.instrument(input.customBenchmarkId)) throw new GameError(400, 'invalid', 'Unknown custom benchmark instrument');
       benchmarks.unshift({ id: 'custom', kind: 'buy_and_hold', label: `Custom: ${md.instrument(input.customBenchmarkId)!.symbol} (buy and hold)`, instrumentId: input.customBenchmarkId });

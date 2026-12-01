@@ -41,6 +41,21 @@ async function main() {
   const shot = async (name: string) => {
     if (shots) await page.screenshot({ path: join(shots, `${name}.png`), fullPage: false });
   };
+  /** Follows a link in the top navigation, opening its group menu (Research, Review, More) when needed. */
+  const go = async (name: string): Promise<void> => {
+    const bar = page.locator('nav.pillnav');
+    // A menu left open by the previous step would offer its links as if they were in the bar itself.
+    await bar.locator('.menu.open').waitFor({ state: 'detached' });
+    const direct = bar.getByRole('link', { name, exact: true });
+    if (await direct.count()) return direct.click();
+    for (const menu of await bar.locator('.menu > button').all()) {
+      await menu.click();
+      const link = bar.getByRole('link', { name, exact: true });
+      if (await link.count()) return link.click();
+      await menu.click();
+    }
+    throw new Error(`No navigation link "${name}"`);
+  };
   /** `allow` matches console errors the step provokes on purpose (for example a rejected request). */
   const step = async (name: string, fn: () => Promise<void>, allow?: RegExp) => {
     process.stdout.write(`• ${name} … `);
@@ -66,7 +81,7 @@ async function main() {
       await shot('01-new-game');
       await page.getByRole('button', { name: 'Start game' }).click();
       try {
-        await page.getByText('Portfolio value').first().waitFor({ timeout: 15000 });
+        await page.locator('#main').getByText('Portfolio value').first().waitFor({ timeout: 15000 });
       } catch (e) {
         await page.screenshot({ path: join(shots ?? tmpdir(), 'failure.png') });
         throw e;
@@ -76,18 +91,20 @@ async function main() {
     });
     await step('Easy/Full switch is remembered across navigation and reloads', async () => {
       await page.getByRole('radio', { name: 'Full' }).first().click();
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Markets', exact: true }).click();
+      await go('Markets');
       await page.reload();
       await page.getByRole('radio', { name: 'Full', checked: true }).first().waitFor();
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Overview', exact: true }).click();
+      await go('Overview');
       await page.getByRole('heading', { name: 'Positions' }).waitFor();
       await shot('02-dashboard-full');
     });
     await step('markets explorer and asset page with indicators', async () => {
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Markets', exact: true }).click();
+      await go('Markets');
       await page.getByRole('cell', { name: 'SMKT' }).first().waitFor({ timeout: 20000 });
       await shot('03-markets');
-      await page.getByRole('cell', { name: 'SMKT' }).first().click();
+      await page.locator('#screener td', { hasText: 'Synthetic Total Market ETF' }).first().click();
+      await page.getByRole('heading', { name: 'Synthetic Total Market ETF' }).waitFor();
+      await page.getByRole('link', { name: /^Research SMKT/ }).click();
       await page.getByText('Price and risk').waitFor();
       await page.getByLabel('RSI').check();
       await page.getByLabel('MACD').check();
@@ -99,12 +116,16 @@ async function main() {
       await page.locator('#ticket-qty').fill('25');
       await page.locator('#est-msg').getByText('Estimated total cost').waitFor();
       await shot('05-ticket');
-      await page.getByRole('button', { name: /^Place order/ }).click();
+      await page.getByRole('button', { name: /^Review order/ }).click();
+      await page.getByRole('heading', { name: 'Check your order' }).waitFor();
+      await page.getByText('Nothing is bought or sold until you play the next week').waitFor();
+      await shot('05-check-order');
+      await page.locator('.modal').getByRole('button', { name: /^Place buy order$/ }).click();
       await page.getByText(/is waiting to execute/).waitFor();
       await page.getByRole('button', { name: 'Done' }).click();
     });
     await step('write a journal entry and a prediction', async () => {
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Journal', exact: true }).click();
+      await go('Journal');
       await page.getByRole('tab', { name: 'New entry' }).click();
       await page.getByLabel('Title').fill('Broad market exposure');
       await page.getByLabel('Investment hypothesis').fill('Diversified exposure while learning the interface.');
@@ -126,7 +147,7 @@ async function main() {
     await step('visit every page', async () => {
       for (const [link, text] of [
         ['Overview', 'Positions'],
-        ['Portfolio', 'Net liquidation value'],
+        ['Portfolio', 'Account value'],
         ['News', 'How to read this feed'],
         ['Economy', 'Yield curve'],
         ['Performance', 'Return vs. benchmarks'],
@@ -135,30 +156,30 @@ async function main() {
         ['Settings & saves', 'Save slots'],
         ['Compare players', 'Session log files'],
       ] as const) {
-        await page.locator('nav.sidebar').getByRole('link', { name: link, exact: true }).click();
+        await go(link);
         await page.getByText(text).first().waitFor({ timeout: 20000 });
         if (['Performance', 'Economy', 'Portfolio', 'Report'].includes(link)) await shot(`07-${link.toLowerCase().replace(/\W+/g, '-')}`);
       }
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Portfolio', exact: true }).click();
+      await go('Portfolio');
       for (const t of ['Orders', 'Transactions', 'Allocation & exposure', 'Ledger']) {
         await page.getByRole('tab', { name: new RegExp(`^${t}`) }).click();
         await page.waitForTimeout(300);
       }
     });
     await step('hints and glossary drawer', async () => {
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Performance', exact: true }).click();
+      await go('Performance');
       await page.locator('.term', { hasText: 'Sharpe' }).first().click();
       await page.getByText('Excess return over the risk-free rate').waitFor();
       await page.getByRole('button', { name: 'Close' }).click();
     });
     await step('options chain in an advanced game', async () => {
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Games', exact: true }).click();
+      await go('Games');
       await page.getByRole('button', { name: 'New game' }).click();
       await page.getByRole('button', { name: /Practice freely/ }).click();
       await page.getByLabel('Rules', { exact: true }).selectOption('advanced');
       await page.getByRole('button', { name: 'Start game' }).click();
-      await page.getByText('Portfolio value').first().waitFor();
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Options & futures', exact: true }).click();
+      await page.locator('#main').getByText('Portfolio value').first().waitFor();
+      await go('Options & futures');
       await page.getByText(/Chain ·/).waitFor({ timeout: 30000 });
       await page.locator('button[title="Add to payoff"]').first().click();
       await page.getByText('Max profit').waitFor();
@@ -205,7 +226,8 @@ async function main() {
       await page.locator('.badge.status-cancelled').first().waitFor();
     });
     await step('exercise a long put through the confirmation dialog', async () => {
-      await page.getByRole('tab', { name: 'Positions' }).click();
+      await page.getByRole('tab', { name: 'Overview' }).click();
+      await page.locator('.hrow', { hasText: 'Put' }).click();
       await page.getByRole('button', { name: 'Exercise' }).click();
       await page.locator('.modal').getByText(/would be sold short/).waitFor();
       await shot('10-exercise');
@@ -216,18 +238,18 @@ async function main() {
       await page.getByText(/exercised 1 contract/).first().waitFor();
     });
     await step('save slot and continue from it', async () => {
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Settings & saves', exact: true }).click();
+      await go('Settings & saves');
       await page.getByPlaceholder('Slot name').fill('Checkpoint A');
       await page.getByRole('button', { name: 'Save now' }).click();
       await page.getByRole('cell', { name: 'Checkpoint A' }).waitFor();
       await page.getByRole('button', { name: 'Continue from here' }).click();
-      await page.getByText('Portfolio value').first().waitFor();
+      await page.locator('#main').getByText('Portfolio value').first().waitFor();
       await page.getByText(/from save "Checkpoint A"/).first().waitFor();
     });
     await step('export, import with verification, compare', async () => {
       const file = join(dir, 'log.json');
       writeFileSync(file, await (await fetch(`${base}/api/games/${g.id}/export?format=json`)).text());
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Compare players', exact: true }).click();
+      await go('Compare players');
       await page.locator('input[type=file]').setInputFiles(file);
       await page.getByRole('button', { name: 'Import as game' }).click();
       await page.getByText(/Imported and verified/).waitFor({ timeout: 30000 });
@@ -237,33 +259,33 @@ async function main() {
     await step('portfolio-manager mandate limit in the ticket', async () => {
       const pm = await api('POST', '/api/games', { profileId, datasetId: 'synthetic-training', preset: 'standard', mode: 'portfolio_manager', scenarioId: 'syn-inflation', duration: '3y' });
       await openGame(pm.id, '/dashboard');
-      await page.getByText('Portfolio value').first().waitFor();
+      await page.locator('#main').getByText('Portfolio value').first().waitFor();
       await page.getByRole('button', { name: 'Trade', exact: true }).click();
       await page.getByPlaceholder('Search by symbol or name').fill('AURL');
       await page.getByText('Aurelia Robotics').click();
       await page.locator('#ticket-qty').fill('100');
       await page.locator('#est-msg').getByText(/Mandate limit/).waitFor();
-      if (await page.getByRole('button', { name: /^Place order/ }).isEnabled()) throw new Error('Place order enabled despite the mandate limit');
+      if (await page.getByRole('button', { name: /^Review order/ }).isEnabled()) throw new Error('Review order enabled despite the mandate limit');
       await page.getByRole('button', { name: 'Close order panel' }).click();
     }, /status of 400/);
     await step('hints toggle removes and restores tooltips', async () => {
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Settings & saves', exact: true }).click();
+      await go('Settings & saves');
       await page.getByLabel('Educational hints on financial terms').uncheck();
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Overview', exact: true }).click();
-      await page.getByText('Portfolio value').first().waitFor();
+      await go('Overview');
+      await page.locator('#main').getByText('Portfolio value').first().waitFor();
       const n = await page.locator('.term').count();
       if (n !== 0) throw new Error(`${n} hint terms still shown with hints off`);
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Settings & saves', exact: true }).click();
+      await go('Settings & saves');
       await page.getByLabel('Educational hints on financial terms').check();
     });
-    await step('dark theme', async () => {
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Settings & saves', exact: true }).click();
-      await page.getByLabel('Dark theme').check();
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Overview', exact: true }).click();
-      await page.getByText('Portfolio value').first().waitFor();
-      await shot('09-dark-dashboard');
-      await page.locator('nav.sidebar').getByRole('link', { name: 'Settings & saves', exact: true }).click();
-      await page.getByLabel('Dark theme').uncheck();
+    await step('light theme option', async () => {
+      await go('Settings & saves');
+      await page.getByLabel('Light theme').check();
+      await go('Overview');
+      await page.locator('#main').getByText('Portfolio value').first().waitFor();
+      await shot('09-light-dashboard');
+      await go('Settings & saves');
+      await page.getByLabel('Light theme').uncheck();
     });
     await orderPanelChecks(page, api, profileId, openGame, step, shot);
     console.log('\nUI smoke test passed.');
@@ -282,7 +304,7 @@ async function main() {
 async function orderPanelChecks(page: any, api: (m: string, u: string, b?: unknown) => Promise<any>, profileId: string, openGame: (id: string, route: string) => Promise<void>, step: (name: string, fn: () => Promise<void>, allow?: RegExp) => Promise<void>, shot: (name: string) => Promise<void>) {
   const qty = page.locator('#ticket-qty');
   const est = page.locator('#est-msg');
-  const place = page.getByRole('button', { name: /^Place order/ });
+  const place = page.getByRole('button', { name: /^Review order/ });
   const total = (want: string) => est.locator('.total b', { hasText: want }).waitFor({ timeout: 5000 });
   const message = (re: RegExp) => est.locator('.field-msg', { hasText: re }).waitFor({ timeout: 5000 });
   const qtyIs = async (want: string, what: string) => {
@@ -291,7 +313,7 @@ async function orderPanelChecks(page: any, api: (m: string, u: string, b?: unkno
   };
   const blocked = async (what: string) => {
     if (await est.locator('.total').count()) throw new Error(`${what}: an estimate is still shown`);
-    if (await place.isEnabled()) throw new Error(`${what}: Place order is enabled`);
+    if (await place.isEnabled()) throw new Error(`${what}: Review order is enabled`);
   };
   const noFees = await api('POST', '/api/games', { profileId, datasetId: 'flat-test-market', preset: 'beginner', mode: 'sandbox', startDate: '2016-03-07', duration: '1y', mystery: false });
   await step('estimate at $25, no fees: 40 shares = $1,000; +100 shares = 140 and $3,500', async () => {
@@ -352,9 +374,17 @@ async function orderPanelChecks(page: any, api: (m: string, u: string, b?: unkno
     await qty.fill('2.5');
     await message(/whole shares only/);
     await blocked('fractional shares in a whole-share game');
+    // Max is the largest quantity the engine accepts: 391 × $25 × 1.02 entry reserve + $9.99 = $9,980.49 ≤ $10,000; 392 would need $10,005.99.
+    await page.getByRole('button', { name: 'Max', exact: true }).click();
+    await qtyIs('391', 'Max with a $9.99 commission');
+    await page.getByRole('button', { name: '25%', exact: true }).click();
+    await qtyIs('97', '25% of 391, rounded down to whole shares');
     await qty.fill('40');
     await total('$1,009.99');
     await place.click();
+    await page.getByRole('heading', { name: 'Check your order' }).waitFor();
+    await page.locator('.modal').getByText(/You can cancel or change it on Portfolio/).waitFor();
+    await page.locator('.modal').getByRole('button', { name: /^Place buy order$/ }).click();
     await page.getByText(/is waiting to execute/).waitFor();
     await page.getByRole('button', { name: 'Done' }).click();
   });

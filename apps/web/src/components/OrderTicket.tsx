@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, enc, gameCmd } from '../api';
 import { useApp, type TicketDraft } from '../context';
-import { fmtDate, money, price, qty as fmtQty } from '../format';
+import { fmtDate, kindLabel, money, price, qty as fmtQty } from '../format';
 import { Term } from './Term';
-import { Badge } from './ui';
+import { Badge, CardHead, CloseIcon, Modal } from './ui';
 
 type Action = TicketDraft['action'];
 type OType = TicketDraft['type'];
@@ -21,14 +21,20 @@ type Estimate =
   | { state: 'ok'; key: string; preview: any }
   | { state: 'error'; key: string; message: string };
 
+/** Quick sizes: a share of the largest quantity the engine would accept now (or of the position, when closing). */
+const QUICK: Array<[string, number]> = [['10%', 0.1], ['25%', 0.25], ['50%', 0.5], ['Max', 1]];
+
 /**
- * Order panel. Docked beside the page (not modal), so the market and the
+ * Order panel. On Markets it is docked in the page (`docked`); elsewhere it is
+ * a non-modal side sheet (a bottom sheet on phones), so the market and the
  * Easy/Full switch stay usable. The estimate is the simulation's own order
  * preview, recalculated as the order is edited; nothing is placed until the
- * explicit "Place order" button is pressed.
+ * order has been reviewed in "Check your order" and confirmed there.
  */
-export function OrderTicket() {
+export function OrderTicket({ docked = false }: { docked?: boolean }) {
   const { game, ticket: d, updateTicket: set, closeTicket, refresh, refreshKey, easy } = useApp();
+  const [confirming, setConfirming] = useState(false);
+  const [max, setMax] = useState<{ key: string; quantity: number } | undefined>();
   const [instruments, setInstruments] = useState<any[]>([]);
   const [st, setSt] = useState<any>();
   const [search, setSearch] = useState('');
@@ -45,8 +51,9 @@ export function OrderTicket() {
     api.get(`/api/games/${game.id}/state`).then(setSt).catch(() => undefined);
   }, [game?.id, refreshKey]);
   useEffect(() => {
-    (d?.instrumentId ? qtyRef : searchRef).current?.focus();
-    // Focus once when the panel opens.
+    // Focus once when the sheet opens. The docked panel is part of the page: taking focus
+    // there would scroll the page away from what the player was looking at.
+    if (!docked) (d?.instrumentId ? qtyRef : searchRef).current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -124,6 +131,23 @@ export function OrderTicket() {
     note: d!.note || undefined,
   });
   const key = d ? JSON.stringify({ ...spec(), note: undefined, held, refreshKey }) : '';
+  // Inputs that change the largest acceptable quantity (not the quantity itself).
+  const maxKey = d ? JSON.stringify({ ...spec(), quantity: undefined, notional: undefined, note: undefined, takeProfit: undefined, stopLoss: undefined, held, refreshKey }) : '';
+  useEffect(() => {
+    if (!d || !game || !instrumentId || done) return;
+    let live = true;
+    const t = setTimeout(() => {
+      api
+        .post(`/api/games/${game.id}/orders/max`, spec())
+        .then((r) => live && setMax({ key: maxKey, quantity: Number(r.quantity) }))
+        .catch(() => live && setMax(undefined));
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [maxKey, game?.id, done]);
 
   // Live estimate: the engine's own preview, re-run (debounced) whenever the order changes.
   const seq = useRef(0);
@@ -169,18 +193,28 @@ export function OrderTicket() {
     set({ quantity: String(next) });
   };
   const place = async () => {
+    if (busy) return;
     setBusy(true);
     setSubmitError(undefined);
     try {
       const r = await api.post(gameCmd(game, 'orders'), spec());
       setDone(r);
+      setConfirming(false);
       refresh();
     } catch (e) {
       setSubmitError(explain(e as Error));
+      setConfirming(false);
     } finally {
       setBusy(false);
     }
   };
+  const quick = (f: number) => {
+    if (!max || max.key !== maxKey) return;
+    const raw = max.quantity * f;
+    const q = wholeOnly ? Math.floor(raw) : Math.floor(raw * 1e6) / 1e6;
+    set({ quantity: String(Math.max(0, q)) });
+  };
+  const closing = d.action === 'sell' || d.action === 'cover';
   const verb: Record<Action, string> = isContract
     ? { buy: 'Buy to open', sell: 'Sell to close', short: 'Sell to open (write)', cover: 'Buy to close' }
     : { buy: 'Buy', sell: 'Sell', short: 'Sell short', cover: 'Buy to cover' };
@@ -234,13 +268,20 @@ export function OrderTicket() {
     </div>
   );
 
+  const Wrapper = docked ? 'section' : 'aside';
   return (
-    <aside className="sheet" aria-labelledby="ticket-title" onKeyDown={(e) => e.key === 'Escape' && closeTicket()}>
-      <header>
-        <h2 id="ticket-title">{done ? 'Order placed' : 'Buy or sell'}</h2>
-        <button className="ghost" onClick={closeTicket} aria-label="Close order panel">✕</button>
-      </header>
-      <div className="body">
+    <Wrapper className={docked ? 'card trade' : 'sheet'} aria-labelledby="ticket-title" onKeyDown={docked ? undefined : (e) => e.key === 'Escape' && !confirming && closeTicket()}>
+      {docked ? (
+        <CardHead icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M7 7h11l-3-3M17 17H6l3 3" /></svg>} title={<span id="ticket-title">{done ? 'Order placed' : <>Trade {symbol && <span className="pill">{symbol}</span>}</>}</span>}>
+          {st?.account && <span className="small muted">Cash <b className="tnum" style={{ color: 'var(--text)' }}>{money(st.account.cash)}</b></span>}
+        </CardHead>
+      ) : (
+        <header>
+          <h2 id="ticket-title">{done ? 'Order placed' : 'Buy or sell'}</h2>
+          <button className="ghost icon-btn" onClick={closeTicket} aria-label="Close order panel"><CloseIcon /></button>
+        </header>
+      )}
+      <div className={docked ? 'trade-body' : 'body'}>
         {done ? (
           <div className="col">
             <div className="banner ok" role="status">
@@ -248,8 +289,8 @@ export function OrderTicket() {
             </div>
             {done.warnings?.length > 0 && <ul className="small warn">{done.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
             <div className="row">
-              <button className="primary" onClick={closeTicket}>Done</button>
-              <button onClick={() => { setDone(undefined); set({ quantity: '', notional: '' }); }}>Place another order</button>
+              <button className="primary" onClick={() => (docked ? (setDone(undefined), set({ quantity: '', notional: '' })) : closeTicket())}>Done</button>
+              {!docked && <button onClick={() => { setDone(undefined); set({ quantity: '', notional: '' }); }}>Place another order</button>}
               <a href="#/portfolio?tab=orders" className="small">See waiting orders</a>
             </div>
           </div>
@@ -288,8 +329,7 @@ export function OrderTicket() {
                 )}
                 {inst && (
                   <div id="inst-info" className="small muted" style={{ marginTop: 6 }}>
-                    Last close {price(inst.price)} · {inst.kind.replace('_', ' ')}
-                    {inst.provenance === 'synthetic' ? ' · fictional' : ''}
+                    Last close {price(inst.price)} · {kindLabel(inst.kind)}
                     {pos ? ` · you hold ${fmtQty(held)} ${held === 1 ? unit1 : unit}${pos.side === 'short' ? ' short' : ''}` : ''}
                   </div>
                 )}
@@ -298,7 +338,7 @@ export function OrderTicket() {
 
             {/* 2. Direction */}
             {instrumentId && (
-              <div className="seg" role="radiogroup" aria-label="Order direction" style={{ alignSelf: 'flex-start' }}>
+              <div className={`seg ${actions.length === 2 ? `side ${buySide ? 'buy' : 'sell'}` : ''}`} role="radiogroup" aria-label="Order direction" style={{ alignSelf: actions.length === 2 ? 'stretch' : 'flex-start' }}>
                 {actions.map((a) => (
                   <button key={a} type="button" role="radio" aria-checked={d.action === a} className={d.action === a ? 'on' : ''} onClick={() => set({ action: a })}>
                     {verb[a]}
@@ -349,12 +389,19 @@ export function OrderTicket() {
                       ))}
                     </div>
                     <div className="row small muted" style={{ marginTop: 6 }}>
-                      <span>Buttons change the {isContract ? 'contract' : 'share'} count only; nothing is ordered until you press Place order.</span>
+                      <span>Buttons change the {isContract ? 'contract' : 'share'} count only; nothing is ordered until you review and place the order.</span>
                       {(d.action === 'sell' || d.action === 'cover') && held > 0 && (
                         <button type="button" className="link small" onClick={() => set({ quantity: String(held) })}>
                           Use all {fmtQty(held)}
                         </button>
                       )}
+                    </div>
+                    <div className="chips" role="group" aria-label={closing ? `Size as a share of your ${d.action === 'sell' ? 'holding' : 'short position'}` : 'Size as a share of the most you can buy now'} style={{ marginTop: 8 }}>
+                      {QUICK.map(([l, f]) => (
+                        <button key={l} type="button" className="chipbtn" disabled={!max || max.key !== maxKey || max.quantity <= 0} onClick={() => quick(f)} title={closing ? `${l} of the ${fmtQty(held)} ${unit} you ${d.action === 'sell' ? 'hold' : 'are short'}` : `${l} of the most the simulation would accept now${max && max.key === maxKey ? ` (${fmtQty(max.quantity)} ${unit})` : ''}, after reserves and costs`}>
+                          {l}
+                        </button>
+                      ))}
                     </div>
                     {isContract && shown && <div className="small muted">One contract covers {fmtQty(shown.multiplier)} units of the underlying; prices are per unit.</div>}
                   </>
@@ -364,6 +411,7 @@ export function OrderTicket() {
 
             {instrumentId && (
               <EstimatePanel
+                pristine={!d.quantity.trim() && !d.notional.trim()}
                 est={est}
                 fresh={fresh}
                 shown={shown}
@@ -383,24 +431,94 @@ export function OrderTicket() {
 
             {submitError && <div className="banner error" role="alert"><b>The order was not placed.</b> {submitError}</div>}
             {instrumentId && (
-              <div className="row" style={{ position: 'sticky', bottom: -24, background: 'var(--surface)', padding: '10px 0 4px', borderTop: '1px solid var(--line)' }}>
-                <button className={buySide ? 'buy' : 'sell'} onClick={place} disabled={!fresh || busy} aria-describedby="est-msg">
-                  {busy ? <span className="spinner" /> : null}
-                  {busy ? 'Placing…' : fresh ? `Place order: ${verb[d.action].toLowerCase()} ${fmtQty(Number(est.preview.quantity))} ${symbol}` : 'Place order'}
+              <div className="row ticket-actions">
+                <button className="primary grow" onClick={() => setConfirming(true)} disabled={!fresh || busy} aria-describedby="est-msg">
+                  {fresh ? `Review order: ${verb[d.action].toLowerCase()} ${fmtQty(Number(est.preview.quantity))} ${symbol}` : 'Review order'}
                 </button>
-                <button className="ghost" onClick={closeTicket}>Cancel</button>
+                {!docked && <button className="ghost" onClick={closeTicket}>Cancel</button>}
               </div>
+            )}
+            {confirming && fresh && (
+              <ConfirmOrder
+                preview={est.preview}
+                draft={d}
+                verb={verb[d.action]}
+                unit={unit}
+                unit1={unit1}
+                symbol={symbol}
+                buySide={buySide}
+                opening={d.action === 'buy' || d.action === 'short'}
+                nextSession={nextSession}
+                busy={busy}
+                onBack={() => setConfirming(false)}
+                onPlace={place}
+              />
             )}
           </div>
         )}
       </div>
-    </aside>
+    </Wrapper>
   );
 }
 
-function EstimatePanel(p: { est: Estimate; fresh: boolean; shown: any; action: Action; verb: string; unit: string; unit1: string; symbol: string; decisionDate: string; nextSession?: string; buySide: boolean; easy: boolean }) {
+const TIF_TEXT: Record<TicketDraft['tif'], string> = {
+  day: 'It is valid for that first trading day only; if it does not fill then, it expires.',
+  gtc: 'If it does not fill, it stays open week after week until it fills or you cancel it.',
+  gtd: 'If it does not fill, it stays open until the date you chose, then expires.',
+};
+
+/** "Check your order": what will happen, when, and under which conditions, before anything is placed. */
+function ConfirmOrder(p: { preview: any; draft: TicketDraft; verb: string; unit: string; unit1: string; symbol: string; buySide: boolean; opening: boolean; nextSession?: string; busy: boolean; onBack: () => void; onPlace: () => void }) {
+  const { preview: v, draft: d } = p;
+  const q = Number(v.quantity);
+  const typeText: Record<TicketDraft['type'], string> = {
+    market: `Market order: it fills at the opening price of that day, plus the modelled spread and slippage. The price is not known in advance.`,
+    limit: `Limit ${price(d.limitPrice)}: it fills only if the price trades at ${price(d.limitPrice)} or ${p.buySide ? 'lower' : 'higher'} after allowing for the spread. Touching the limit is not enough, and the simulation assumes the less favourable order of events within a day.`,
+    stop: `Stop ${price(d.stopPrice)}: once the price reaches ${price(d.stopPrice)}, it becomes a market order and fills at about that price or worse (gaps fill at the open).`,
+    stop_limit: `Stop-limit: once the price reaches ${price(d.stopPrice)}, it becomes a limit order at ${price(d.limitPrice)}, which may still not fill.`,
+    trailing_stop: `Trailing stop: the trigger follows the best price by ${d.trailKind === 'percent' ? `${d.trailValue}%` : price(d.trailValue)}; when it is reached, it becomes a market order.`,
+  };
+  const weight = v.positionWeightAfter !== null && v.positionWeightAfter !== undefined;
+  return (
+    <Modal title="Check your order" onClose={p.onBack} narrow>
+      <p className="muted" style={{ textAlign: 'center' }}>Nothing is bought or sold until you play the next week. You can still change or cancel the order before then.</p>
+      <div className="confirm-slip">
+        <span className="tagx">{p.verb} {p.symbol}</span>
+        <div><small>Quantity</small><b>{fmtQty(q)} {q === 1 ? p.unit1 : p.unit}</b></div>
+        <div><small>Order</small><b>{d.type === 'market' ? 'Market' : d.type === 'limit' ? `Limit ${price(d.limitPrice)}` : d.type === 'stop' ? `Stop ${price(d.stopPrice)}` : d.type === 'stop_limit' ? 'Stop-limit' : 'Trailing stop'}</b></div>
+        <div><small>{p.buySide ? 'Estimated total cost' : 'Estimated proceeds'}</small><b>{money(v.estimatedTotal)}</b></div>
+        <div><small>{p.opening ? 'Available to spend after' : 'Available to spend now'}</small><b>{money(p.opening ? v.buyingPowerAfter : v.buyingPowerBefore)}</b></div>
+        {weight && <div><small>{p.symbol} share of account</small><b>{(Number(v.positionWeightBefore) * 100).toFixed(1)}% to {(Number(v.positionWeightAfter) * 100).toFixed(1)}%</b></div>}
+        {Number(v.marginRequirement) > 0 && <div><small>Margin requirement</small><b>{money(v.marginRequirement)}</b></div>}
+        <div className="note">
+          <p>First checked on the next trading day{p.nextSession ? ` (${fmtDate(p.nextSession, { weekday: true })})` : ''}, when you play the week. The reference price is the last close, {price(v.referencePrice)}; these figures are estimates, not guaranteed execution values.</p>
+          <p>{typeText[d.type]}</p>
+          <p>{TIF_TEXT[d.tif]} You can cancel or change it on Portfolio until then.</p>
+        </div>
+      </div>
+      {v.warnings?.length > 0 && <ul className="small warn" style={{ margin: '12px 0 0' }}>{v.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
+      <div className="grid g2" style={{ marginTop: 16 }}>
+        <button onClick={p.onBack}>Edit order</button>
+        <button className={p.buySide ? 'buy' : 'sell'} onClick={p.onPlace} disabled={p.busy} autoFocus>
+          {p.busy ? <span className="spinner" /> : null}
+          {p.busy ? 'Placing…' : `Place ${p.verb.toLowerCase()} order`}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function EstimatePanel(p: { pristine: boolean; est: Estimate; fresh: boolean; shown: any; action: Action; verb: string; unit: string; unit1: string; symbol: string; decisionDate: string; nextSession?: string; buySide: boolean; easy: boolean }) {
   const { est, fresh, shown } = p;
   if (est.state === 'idle') return null;
+  if (est.state === 'invalid' && p.pristine) {
+    // Nothing typed yet: a prompt, not an error.
+    return (
+      <div className="estimate" id="est-msg" role="status" aria-live="polite">
+        <div className="field-msg" style={{ marginTop: 0, color: 'var(--text-2)' }}>{est.message} The estimate appears here as you type.</div>
+      </div>
+    );
+  }
   if (est.state === 'invalid' || est.state === 'error') {
     return (
       <div className="estimate" id="est-msg" role="status" aria-live="polite">

@@ -37,7 +37,7 @@ export default function Settings() {
             <ModeSwitch />
             <span className="note">Easy shows the essentials in plain language; Full shows every statistic and tool. This never changes the game, its rules or your holdings.</span>
           </div>
-          <label className="check"><input type="checkbox" checked={profile?.settings.theme === 'dark'} onChange={(e) => updateSettings({ theme: e.target.checked ? 'dark' : 'light' })} /> Dark theme</label>
+          <label className="check"><input type="checkbox" checked={!!profile?.settings.lightTheme} onChange={(e) => updateSettings({ lightTheme: e.target.checked })} /> Light theme</label>
           <br />
           <label className="check"><input type="checkbox" checked={profile?.settings.hints ?? true} onChange={(e) => updateSettings({ hints: e.target.checked })} /> Educational hints on financial terms</label>
           <p className="small muted" style={{ marginTop: 8 }}>Hints explain concepts, why they matter and their limitations. They never suggest trades.</p>

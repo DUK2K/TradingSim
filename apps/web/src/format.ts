@@ -20,6 +20,20 @@ export function fmtDate(d: string | null | undefined, opts: { weekday?: boolean 
   return `${opts.weekday ? wd + ' ' : ''}${day} ${MONTHS[m - 1]} ${yearLabel}`;
 }
 
+/** A short date range: "10–14 Jan 2008", "26 Feb – 2 Mar 2007", "29 Dec 2008 – 2 Jan 2009". */
+export function fmtRange(from: string, to: string): string {
+  if (from === to) return fmtDate(from);
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${+from.slice(8, 10)}–${fmtDate(to)}`;
+  if (from.slice(0, 4) === to.slice(0, 4)) return `${+from.slice(8, 10)} ${MONTHS[+from.slice(5, 7) - 1]} – ${fmtDate(to)}`;
+  return `${fmtDate(from)} – ${fmtDate(to)}`;
+}
+
+const KIND_LABELS: Record<string, string> = { stock: 'Stock', etf: 'ETF', mutual_fund: 'Mutual fund', index: 'Index', money_market: 'Money market fund', option: 'Option', future: 'Future' };
+/** Display name of an instrument kind. */
+export function kindLabel(kind: string | null | undefined): string {
+  return kind ? KIND_LABELS[kind] ?? kind.replace(/_/g, ' ') : '';
+}
+
 export function fmtMonth(d: string): string {
   const y = +d.slice(0, 4);
   return `${MONTHS[+d.slice(5, 7) - 1]} ${mystery ? `Y${y - 1999}` : y}`;

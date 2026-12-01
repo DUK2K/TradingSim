@@ -5,7 +5,14 @@ import { setMystery } from './format';
 export interface Profile {
   id: string;
   name: string;
-  settings: { theme?: 'dark' | 'light'; hints?: boolean; watchlists?: Record<string, string[]> };
+  settings: {
+    /** Legacy key from the earlier light/dark design; ignored (the purple theme is the default). */
+    theme?: string;
+    /** Opt-in light theme. */
+    lightTheme?: boolean;
+    hints?: boolean;
+    watchlists?: Record<string, string[]>;
+  };
 }
 
 export interface GameSummary {
@@ -23,6 +30,8 @@ export interface GameSummary {
   dataset: any;
   startDecisionDate: string;
   finishReason: string | null;
+  /** Trading sessions of the next playable week (dates are public in advance; prices are not). */
+  nextWeek: string[];
 }
 
 export interface TicketPrefill {
@@ -91,6 +100,12 @@ interface Ctx {
   /** Bumped each time a new order is started, so the panel resets its transient state. */
   ticketSeq: number;
   openTicket: (p?: TicketPrefill) => void;
+  /** Markets shows the order panel inside the page; the floating panel stays hidden meanwhile. */
+  ticketDocked: boolean;
+  setTicketDocked: (docked: boolean) => void;
+  /** The instrument selected on Markets (kept per game across pages and Easy/Full switches). */
+  selected?: string;
+  select: (instrumentId: string) => void;
   updateTicket: (patch: Partial<TicketDraft>) => void;
   closeTicket: () => void;
   /** Easy shows less information; it never changes the game or its rules. */
@@ -117,6 +132,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setViewState(v);
   }, []);
   const [termId, setTermId] = useState<string | undefined>();
+  const [ticketDocked, setTicketDocked] = useState(false);
+  const [selected, setSelected] = useState<string | undefined>();
+  useEffect(() => setSelected(gameId ? localStorage.getItem(`tsim.sel.${gameId}`) ?? undefined : undefined), [gameId]);
+  const select = useCallback(
+    (id: string) => {
+      setSelected(id);
+      if (gameId) localStorage.setItem(`tsim.sel.${gameId}`, id);
+      // The order panel follows the selection with a fresh order for the new instrument.
+      setTicket((t) => (t && t.instrumentId !== id ? { ...draftFrom({ instrumentId: id }), type: t.type === 'trailing_stop' || t.type === 'stop_limit' ? 'market' : t.type, tif: t.tif } : t));
+    },
+    [gameId],
+  );
 
   useEffect(() => {
     const onStale = () => setRefreshKey((k) => k + 1);
@@ -128,8 +155,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     api.get<Profile[]>('/api/profiles').then((ps) => setProfileState(ps.find((p) => p.id === pid) ?? ps[0]));
   }, []);
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', profile?.settings.theme === 'dark');
-  }, [profile?.settings.theme]);
+    // The purple theme is the default; the light theme is opt-in.
+    document.documentElement.classList.toggle('light', !!profile?.settings.lightTheme);
+  }, [profile?.settings.lightTheme]);
   useEffect(() => {
     if (!gameId) {
       setGame(undefined);
@@ -185,13 +213,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       updateTicket: (patch) => setTicket((t) => (t ? { ...t, ...patch } : t)),
       closeTicket: () => setTicket(undefined),
+      ticketDocked,
+      setTicketDocked,
+      selected,
+      select,
       view,
       easy: view === 'easy',
       setView,
       termId,
       openTerm: setTermId,
     }),
-    [profile, setProfile, updateSettings, game, gameId, setGameId, refreshKey, ticket, ticketSeq, termId, view, setView],
+    [profile, setProfile, updateSettings, game, gameId, setGameId, refreshKey, ticket, ticketSeq, termId, view, setView, ticketDocked, selected, select],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

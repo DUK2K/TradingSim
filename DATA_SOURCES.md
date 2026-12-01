@@ -10,8 +10,8 @@ dataset. The repository only contains:
 - curated **educational summaries** of major historical events, written for this
   project and labelled as such;
 - a deterministic generator for the **synthetic training market** (fictional
-  companies, labelled synthetic) used by the beginner academy, offline play and
-  tests;
+  companies; a game on it says so once, when it starts) used by the beginner
+  academy, offline play and tests;
 - small hand-made test fixtures.
 
 ## 1. Provenance labels
@@ -169,9 +169,11 @@ modelled lags). Monthly option expirations are computed from the calendar.
 `npm run data:synthetic` generates a deterministic market of fictional
 companies and funds (seeded factor model with sector and market regimes,
 dividends, a split, a reverse split, an acquisition and a bankruptcy), a
-synthetic macro environment and synthetic news, all labelled *Synthetic*. It
-exists so the academy, offline play and tests have rich, reproducible data. It
-is never mixed into a historical dataset.
+synthetic macro environment and synthetic news. A game on it opens with a
+notice that the market is fictional (shown once per game rather than on every
+figure), and its benchmarks are named for what they are ("Total market fund",
+not "S&P 500"). It exists so the academy, offline play and tests have rich,
+reproducible data. It is never mixed into a historical dataset.
 
 ## 4. Curated universe
 

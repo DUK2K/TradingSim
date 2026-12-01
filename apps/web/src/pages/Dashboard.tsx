@@ -174,7 +174,7 @@ export default function Dashboard() {
   const head = (
     <PageHead
       title={`Week ${d.weekIndex}${d.durationWeeks ? ` of ${d.durationWeeks}` : ''}`}
-      sub={<>{fmtDate(d.decisionDate, { weekday: true })}, after the market closed.{canTrade ? ` Orders placed now execute on the next trading day${nextDay ? ` (${fmtDate(nextDay)})` : ''}.` : ''}</>}
+      sub={<><span className="game-name">{game!.title}</span> · {fmtDate(d.decisionDate, { weekday: true })}, after the market closed.{canTrade ? ` Orders placed now execute on the next trading day${nextDay ? ` (${fmtDate(nextDay)})` : ''}.` : ''}</>}
     />
   );
 

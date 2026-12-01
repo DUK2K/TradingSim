@@ -166,7 +166,7 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
   get('/api/games/:id', (req) => {
     const { sim, md, p } = ctx(req);
     const s = games.summary(req.params.id);
-    return out(p, { ...s, config: sim.config, dataset: md.info(), startDecisionDate: sim.state.startDecisionDate, plannedEndDate: sim.state.plannedEndDate, status: sim.state.status, finishReason: sim.state.finishReason ?? null });
+    return out(p, { ...s, config: sim.config, dataset: md.info(), startDecisionDate: sim.state.startDecisionDate, plannedEndDate: sim.state.plannedEndDate, status: sim.state.status, finishReason: sim.state.finishReason ?? null, nextWeek: sim.state.status === 'active' ? sim.nextWeekSessions() : [] });
   });
   del('/api/games/:id', (req) => {
     games.delete(req.params.id);
@@ -280,6 +280,17 @@ export function createRoutes(games: GameManager, datasets: DatasetRegistry): Rou
   });
   /** Optional `?expectWeek=N`: refuse the command if the game is no longer at week N (stale screen, repeated click). */
   const expectWeek = (req: ApiRequest) => (req.query.expectWeek !== undefined && /^\d+$/.test(req.query.expectWeek) ? Number(req.query.expectWeek) : undefined);
+  /** Largest quantity the engine would accept for this order now (drives the 10 % / 25 % / 50 % / Max buttons). */
+  post('/api/games/:id/orders/max', (req) => {
+    const { sim, p } = ctx(req);
+    const { quantity: _q, notional: _n, ...spec } = p.in(orderSpec.parse(req.body));
+    try {
+      return out(p, sim.maxOrderQuantity(spec));
+    } catch (e) {
+      const err = e as { code?: string; message: string };
+      return new RawReply(400, { error: { code: err.code ?? 'invalid_order', message: p.text(err.message) } });
+    }
+  });
   const cmd = (type: CommandType) => (req: ApiRequest) => {
     const { p } = ctx(req);
     const result = games.command(req.params.id, type, req.body, (sim) => {

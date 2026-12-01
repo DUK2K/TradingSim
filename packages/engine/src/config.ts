@@ -129,11 +129,14 @@ export function defaultBenchmarks(opts: {
   nasdaq100?: string;
   broad?: string;
   bonds?: string;
+  /** The practice market has no S&P 500 or Nasdaq-100: label its stand-in funds for what they are. */
+  fictional?: boolean;
 }): BenchmarkSpec[] {
   const out: BenchmarkSpec[] = [];
-  if (opts.sp500) out.push({ id: 'sp500', kind: 'buy_and_hold', label: 'S&P 500 total return (proxy)', instrumentId: opts.sp500 });
-  if (opts.nasdaq100) out.push({ id: 'ndx', kind: 'buy_and_hold', label: 'Nasdaq-100 total return (proxy)', instrumentId: opts.nasdaq100 });
-  if (opts.broad) out.push({ id: 'broad', kind: 'buy_and_hold', label: 'Broad US market (proxy)', instrumentId: opts.broad });
+  const f = !!opts.fictional;
+  if (opts.sp500) out.push({ id: 'sp500', kind: 'buy_and_hold', label: f ? 'Total market fund (dividends reinvested)' : 'S&P 500 total return (proxy)', instrumentId: opts.sp500 });
+  if (opts.nasdaq100) out.push({ id: 'ndx', kind: 'buy_and_hold', label: f ? 'Technology sector fund (dividends reinvested)' : 'Nasdaq-100 total return (proxy)', instrumentId: opts.nasdaq100 });
+  if (opts.broad) out.push({ id: 'broad', kind: 'buy_and_hold', label: f ? 'Index fund (dividends reinvested)' : 'Broad US market (proxy)', instrumentId: opts.broad });
   if (opts.sp500 && opts.bonds) out.push({ id: '6040', kind: 'sixty_forty', label: '60% equity / 40% bonds', equityId: opts.sp500, bondId: opts.bonds });
   out.push({ id: 'tbills', kind: 'tbills', label: '3-month Treasury bills' });
   out.push({ id: 'cash', kind: 'cash', label: 'Cash only' });

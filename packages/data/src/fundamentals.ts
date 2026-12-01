@@ -3,7 +3,7 @@
  * the view's date. Everything here uses the PointInTimeView, so a metric can
  * never include a later filing, restatement or price.
  */
-import { addDays, type Bar, type CorporateAction, type FundamentalFact, type ISODate, type PointInTimeView } from '@tradingsim/engine';
+import { addDays, type Bar, type CorporateAction, type FundamentalFact, type ISODate, type PointInTimeView, weekStart } from '@tradingsim/engine';
 
 export interface QuarterRow {
   periodEnd: ISODate;
@@ -18,6 +18,10 @@ export interface QuarterRow {
 export interface KeyMetrics {
   price?: number;
   change1d?: number;
+  /** Change over the calendar week that ended at the decision point (the last played week), split-adjusted. */
+  change1w?: number;
+  /** Last 40 sessions as a split-adjusted index (for sparklines). */
+  spark?: number[];
   return1m?: number;
   return1y?: number;
   ytd?: number;
@@ -129,6 +133,10 @@ export function computeMetrics(view: PointInTimeView, instrumentId: string, benc
   const rets = adjustedReturns(bars, actions);
   if (rets.length) m.change1d = rets[rets.length - 1].r;
   const compound = (rs: Array<{ r: number }>) => rs.reduce((a, x) => a * (1 + x.r), 1) - 1;
+  const lastWeek = rets.filter((r) => r.date >= weekStart(asOf));
+  m.change1w = lastWeek.length ? compound(lastWeek) : undefined;
+  let level = 100;
+  m.spark = [level, ...rets.slice(-40).map((x) => (level *= 1 + x.r))].map((v) => Math.round(v * 100) / 100);
   m.return1m = rets.length >= 21 ? compound(rets.slice(-21)) : undefined;
   m.return1y = rets.length >= 250 ? compound(rets.slice(-252)) : undefined;
   const ytdStart = `${asOf.slice(0, 4)}-01-01`;
