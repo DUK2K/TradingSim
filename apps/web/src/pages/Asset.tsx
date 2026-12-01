@@ -3,9 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api, enc } from '../api';
 import { PriceChart, type IndicatorSet } from '../components/charts';
 import { Term } from '../components/Term';
-import { Badge, Card, DataTable, ErrorBox, Loading, More, Section, Seg, Stat, useAsync } from '../components/ui';
+import { Badge, Card, Change, DataTable, ErrorBox, IdBadge, Loading, More, Seg, Stat, useAsync } from '../components/ui';
 import { useApp } from '../context';
-import { cls, compactMoney, fmtDate, money, n, pct, price, provenanceLabel, signedMoney } from '../format';
+import { cls, compactMoney, fmtDate, kindLabel, money, n, pct, price, signedMoney } from '../format';
 import { resample } from '../indicators';
 
 const RANGES: Array<[string, number]> = [['3M', 92], ['6M', 183], ['1Y', 366], ['3Y', 1096], ['5Y', 1827], ['Max', 12000]];
@@ -38,9 +38,8 @@ export default function AssetPage() {
   const isEquity = i.kind === 'stock';
   const isFund = i.kind === 'etf' || i.kind === 'mutual_fund' || i.kind === 'money_market';
   const toggle = (k: keyof IndicatorSet) => setInd((s) => ({ ...s, [k]: !s[k] }));
-  const posBlock = (
-    <div className="plain">
-      <h3>Your position</h3>
+  const posBlock = (span: string) => (
+    <Card title="Your position" icon="wallet" className={span}>
       {d.position ? (
         <dl className="kv-list">
           <dt>{d.position.side === 'short' ? 'Shares (short)' : 'Shares'}</dt><dd>{d.position.side === 'short' ? '−' : ''}{d.position.quantity}</dd>
@@ -50,13 +49,12 @@ export default function AssetPage() {
           <dt>Share of your portfolio</dt><dd>{pct(d.position.weight, 1, false)}</dd>
         </dl>
       ) : <p className="muted">You don’t hold {i.symbol}.</p>}
-      {d.fills.length > 0 && <><h4 style={{ marginTop: 14 }}>Your trades</h4><table><tbody>{d.fills.slice(-8).reverse().map((f: any) => <tr key={f.id}><td className="muted">{fmtDate(f.date)}</td><td>{f.action} {f.quantity}</td><td className="num">{price(f.price)}</td></tr>)}</tbody></table></>}
-    </div>
+      {d.fills.length > 0 && <><h3 className="small muted" style={{ margin: '14px 0 6px', fontWeight: 600 }}>Your trades</h3><ul className="mini-list">{d.fills.slice(-8).reverse().map((f: any) => <li key={f.id}><span>{fmtDate(f.date)} · {f.action} {f.quantity}</span><span className="tnum">{price(f.price)}</span></li>)}</ul></>}
+    </Card>
   );
   const details = (
     <>
-      <div className="grid g3">
-        <Card title="Price and risk">
+        <Card title="Price and risk" icon="chart" className="c4">
           <dl className="kv-list">
             <dt>52-week range</dt><dd>{price(m.low52)} – {price(m.high52)}</dd>
             <dt>1 month</dt><dd className={cls(m.return1m)}>{pct(m.return1m)}</dd>
@@ -71,7 +69,7 @@ export default function AssetPage() {
           </dl>
         </Card>
         {isEquity && (
-          <Card title="Valuation and fundamentals">
+          <Card title="Valuation and fundamentals" icon="layers" className="c4">
             <dl className="kv-list">
               <dt><Term id="market-cap">Market cap</Term></dt><dd>{compactMoney(m.marketCap)}</dd>
               <dt><Term id="pe">P/E (TTM)</Term></dt><dd>{n(m.pe, 1)}</dd>
@@ -88,11 +86,10 @@ export default function AssetPage() {
             {m.lastFiling && <p className="small muted" style={{ marginTop: 6 }}>Latest filing used: {m.lastFiling.form} filed {fmtDate(m.lastFiling.filed)} (period ending {fmtDate(m.lastFiling.periodEnd)}).</p>}
           </Card>
         )}
-        {posBlock}
-      </div>
-      {m.notes?.length > 0 && <p className="small muted">{m.notes.join(' ')}</p>}
+        {posBlock(isEquity ? 'c4' : 'c8')}
+      {m.notes?.length > 0 && <p className="small muted c12" style={{ margin: 0 }}>{m.notes.join(' ')}</p>}
       {isEquity && m.quarters?.length > 0 && (
-        <Card title="Reported quarters (as filed by the simulated date)" flush>
+        <Card title="Reported quarters (as filed by the simulated date)" icon="list" className="c12" flush>
           <DataTable rows={[...m.quarters].reverse()} columns={[
             { key: 'p', label: 'Period end', render: (q: any) => <>{fmtDate(q.periodEnd)} <span className="muted small">{q.fiscalPeriod ?? ''}</span></> },
             { key: 'f', label: 'Filed', render: (q: any) => fmtDate(q.filed) },
@@ -103,8 +100,7 @@ export default function AssetPage() {
           ]} />
         </Card>
       )}
-      <div className="grid g2">
-        <Card title="News and filings">
+        <Card title="News and filings" icon="news" className="c8">
           {d.news.length === 0 && d.filings.length === 0 ? <p className="muted">No news or filings for this instrument in the dataset for recent months.</p> : (
             <>
               {d.news.map((e: any) => (
@@ -118,20 +114,18 @@ export default function AssetPage() {
             </>
           )}
         </Card>
-        <Card title="Corporate actions">
+        <Card title="Corporate actions" icon="cal" className="c4" actions={<Badge kind={i.provenance} />}>
           {d.announced.length > 0 && <div className="banner">Announced: {d.announced.map((a: any) => `${a.type.replace('_', ' ')} on ${fmtDate(a.exDate)}`).join('; ')}</div>}
           {d.actions.length === 0 ? <p className="muted">No splits, dividends or delistings in the last three years.</p> : (
             <table><tbody>{d.actions.slice(0, 20).map((a: any) => (
-              <tr key={a.id}><td className="small nowrap">{fmtDate(a.exDate)}</td><td className="small">{a.type === 'cash_dividend' ? <><Term id="dividend">Dividend</Term> ${a.amount}</> : a.type === 'split' ? <><Term id="split">Split</Term> {a.ratioTo}-for-{a.ratioFrom}</> : <><Term id="delisting">Delisting</Term> ({a.reason})</>}</td><td className="small muted">{provenanceLabel(i.provenance)}</td></tr>
+              <tr key={a.id}><td className="small nowrap">{fmtDate(a.exDate)}</td><td className="small">{a.type === 'cash_dividend' ? <><Term id="dividend">Dividend</Term> ${a.amount}</> : a.type === 'split' ? <><Term id="split">Split</Term> {a.ratioTo}-for-{a.ratioFrom}</> : <><Term id="delisting">Delisting</Term> ({a.reason})</>}</td></tr>
             ))}</tbody></table>
           )}
         </Card>
-      </div>
     </>
   );
   const factsBlock = (
-    <div className="plain">
-      <h3>Key facts</h3>
+    <Card title="Key facts" icon="target" className="c6">
       <dl className="kv-list">
         <dt>Price range over the past year</dt><dd>{price(m.low52)} – {price(m.high52)}</dd>
         <dt>Change over the past year</dt><dd className={cls(m.return1y)}>{pct(m.return1y)}</dd>
@@ -139,7 +133,7 @@ export default function AssetPage() {
         <dt><Term id="dividend-yield">Dividend yield</Term></dt><dd>{pct(m.dividendYieldTTM, 2, false)}</dd>
         {isFund && <><dt><Term id="expense-ratio">Yearly fund fee</Term></dt><dd>{i.expenseRatio !== undefined ? pct(i.expenseRatio, 2, false) : '—'}</dd></>}
       </dl>
-    </div>
+    </Card>
   );
   const ranges = (easy ? RANGES.filter((r) => r[0] !== 'Max') : RANGES).map(([k]) => [k, k] as [string, string]);
   const chartControls = (
@@ -158,19 +152,20 @@ export default function AssetPage() {
     <div>
       <div className="page-head">
         <div>
-          <h1>
-            {i.symbol} <span className="muted" style={{ fontWeight: 400 }}>{i.name}</span>
+          <h1 className="row tight" style={{ flexWrap: 'nowrap' }}>
+            <IdBadge symbol={i.symbol} />
+            <span>{i.symbol} <span className="muted" style={{ fontWeight: 400 }}>{i.name}</span></span>
           </h1>
           <div className="sub">
-            {[i.kind === 'etf' ? 'ETF' : i.kind.replace('_', ' '), i.sector, i.industry, i.region && i.region !== 'United States' ? i.region : null].filter(Boolean).join(' · ')}
-            {i.provenance !== 'historical' && <> · <Badge kind={i.provenance} /></>}
+            {[kindLabel(i.kind), i.sector, i.industry, i.region && i.region !== 'United States' ? i.region : null].filter(Boolean).join(' · ')}
+            {i.provenance !== 'historical' && !game!.dataset?.synthetic && <> · <Badge kind={i.provenance} /></>}
             {i.status !== 'active' && <> · <span className="warn">{i.status.replace('_', ' ')}{i.delistedOn ? ` ${fmtDate(i.delistedOn)}` : ''}</span></>}
           </div>
         </div>
         <div className="row" style={{ alignItems: 'center', gap: 18 }}>
           <div className="right">
-            <div style={{ fontSize: 24, fontWeight: 650 }} className="tnum">{price(m.price)}</div>
-            <div className={`small ${cls(m.change1d)}`}>{pct(m.change1d)} on the last trading day</div>
+            <div style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em' }} className="tnum">{price(m.price)}</div>
+            <div className="row tight" style={{ justifyContent: 'flex-end' }}><Change value={m.change1d} text={pct(m.change1d)} /><span className="small muted">last trading day</span></div>
           </div>
           {canTrade && i.tradable && i.status === 'active' && i.kind !== 'index' && (
             <div className="row tight">
@@ -186,29 +181,27 @@ export default function AssetPage() {
       {i.description && <p className="lead" style={{ fontSize: 14.5 }}>{i.description}</p>}
       <div className="card" style={{ marginTop: 12 }}>
         <div className="row between" style={{ marginBottom: 10 }}>
-          <Seg value={range} onChange={setRange} options={ranges} />
+          <Seg value={range} onChange={setRange} options={ranges} label="Chart period" />
           {easy && <button className="link small" onClick={() => setChartOpts((v) => !v)} aria-expanded={chartOpts}>{chartOpts ? 'Hide chart options' : 'Chart options (candles, indicators)'}</button>}
         </div>
         {(!easy || chartOpts) && <div style={{ marginBottom: 10 }}>{chartControls}</div>}
         {bars.loading && !bars.data ? <Loading /> : shown.length ? (
-          <PriceChart bars={shown} trades={bars.data.trades} type={effType} indicators={effInd} compare={compare && benchBars.data && (!easy || chartOpts) ? [{ label: 'Market', color: '#b45309', bars: benchBars.data.bars }] : []} height={effInd.rsi || effInd.macd || effInd.atr || effInd.obv ? 520 : easy ? 320 : 400} visibleFrom={visibleFrom} />
+          <PriceChart bars={shown} trades={bars.data.trades} type={effType} indicators={effInd} compare={compare && benchBars.data && (!easy || chartOpts) ? [{ label: 'Market', color: 'var(--series-4)', bars: benchBars.data.bars }] : []} height={effInd.rsi || effInd.macd || effInd.atr || effInd.obv ? 520 : easy ? 320 : 400} visibleFrom={visibleFrom} />
         ) : <p className="muted">No price history yet.</p>}
         <p className="note" style={{ marginTop: 8, marginBottom: 0 }}>Prices are adjusted for splits known at the simulated date; your trades are marked with arrows.{!easy || chartOpts ? ' Indicators use only data available at the simulated date.' : ''} {bars.data?.splits?.length ? `Splits: ${bars.data.splits.map((s: any) => `${s.ratioTo}:${s.ratioFrom} on ${fmtDate(s.exDate)}`).join(', ')}.` : ''}</p>
       </div>
       {easy ? (
-        <>
-          <div className="grid g2 section" style={{ gap: 28 }}>
-            {posBlock}
-            {factsBlock}
-          </div>
-          <Section>
+        <div className="bento section">
+          {posBlock('c6')}
+          {factsBlock}
+          <section className="card c12" aria-label="More details">
             <More label="Show details: risk, fundamentals, news and corporate actions">
-              <div className="col">{details}</div>
+              <div className="bento" style={{ marginTop: 12 }}>{details}</div>
             </More>
-          </Section>
-        </>
+          </section>
+        </div>
       ) : (
-        <div className="col section">{details}</div>
+        <div className="bento section">{details}</div>
       )}
     </div>
   );

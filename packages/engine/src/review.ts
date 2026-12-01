@@ -6,7 +6,7 @@ import { instrumentAttribution } from './analytics.js';
 import type { BenchmarkResult } from './benchmarks.js';
 import { addDays, weekStart, type ISODate } from './dates.js';
 import type { Prediction } from './journal.js';
-import { D } from './decimal.js';
+import { D, type DecimalLike } from './decimal.js';
 import { ACCT } from './ledger.js';
 import type { Simulation, WeekRecord } from './simulation.js';
 import type { CalendarEvent, Fill, NewsEvent, Order, SimEvent } from './types.js';
@@ -30,8 +30,10 @@ export interface WeeklyReview {
   fills: Array<Fill & { symbol: string; charges: string; totalCost: string }>;
   unexecuted: Array<{ orderId: string; symbol: string; status: string; reason: string }>;
   working: Array<{ orderId: string; symbol: string; detail: string }>;
-  costs: { commissions: number; fees: number; implicit: number };
-  income: { dividends: number; interest: number; borrowFees: number; marginInterest: number; shortDividends: number };
+  /** total = commissions + fees + implicit (spread and slippage). */
+  costs: { commissions: number; fees: number; implicit: number; total: number };
+  /** received = dividends + interest; charges = borrow fees + margin interest + dividends owed on shorts. */
+  income: { dividends: number; interest: number; borrowFees: number; marginInterest: number; shortDividends: number; received: number; charges: number };
   risk: {
     grossLeverageStart: number;
     grossLeverageEnd: number;
@@ -50,12 +52,12 @@ export interface WeeklyReview {
 }
 
 function ledgerSum(sim: Simulation, from: ISODate, to: ISODate, account: string): number {
-  let s = 0;
+  let s = D(0);
   for (const e of sim.state.ledger.entries) {
     if (e.date <= from || e.date > to) continue;
-    for (const l of e.lines) if (l.account === account) s += Number(l.amount);
+    for (const l of e.lines) if (l.account === account) s = s.plus(l.amount);
   }
-  return s;
+  return s.toNumber();
 }
 
 export function buildWeeklyReview(
@@ -109,17 +111,22 @@ export function buildWeeklyReview(
     .filter((o) => (o.status === 'working' || o.status === 'partially_filled') && o.source === 'player')
     .map((o) => ({ orderId: o.id, symbol: lookup(o.instrumentId)?.symbol ?? o.instrumentId, detail: describeOrder(o) }));
 
+  const sum = (pick: (f: Fill) => DecimalLike) => fills.reduce((a, f) => a.plus(pick(f)), D(0));
   const costs = {
-    commissions: fills.reduce((a, f) => a + Number(f.commission), 0),
-    fees: fills.reduce((a, f) => a + Number(f.fees), 0),
-    implicit: fills.reduce((a, f) => a + Number(f.implicitCost), 0),
+    commissions: sum((f) => f.commission).toNumber(),
+    fees: sum((f) => f.fees).toNumber(),
+    implicit: sum((f) => f.implicitCost).toNumber(),
+    total: sum((f) => D(f.commission).plus(f.fees).plus(f.implicitCost)).toNumber(),
   };
+  const led = (acct: string) => ledgerSum(sim, week.fromDecision, week.toDecision, acct);
   const income = {
-    dividends: -ledgerSum(sim, week.fromDecision, week.toDecision, ACCT.dividends),
-    interest: -ledgerSum(sim, week.fromDecision, week.toDecision, ACCT.interest),
-    borrowFees: ledgerSum(sim, week.fromDecision, week.toDecision, ACCT.borrow),
-    marginInterest: ledgerSum(sim, week.fromDecision, week.toDecision, ACCT.marginInterest),
-    shortDividends: ledgerSum(sim, week.fromDecision, week.toDecision, ACCT.shortDividends),
+    dividends: -led(ACCT.dividends),
+    interest: -led(ACCT.interest),
+    borrowFees: led(ACCT.borrow),
+    marginInterest: led(ACCT.marginInterest),
+    shortDividends: led(ACCT.shortDividends),
+    received: D(led(ACCT.dividends)).plus(led(ACCT.interest)).negated().toNumber(),
+    charges: D(led(ACCT.borrow)).plus(led(ACCT.marginInterest)).plus(led(ACCT.shortDividends)).toNumber(),
   };
   const lev = (s?: { equity: string; grossExposure: string }) => (s && Number(s.equity) > 0 ? Number(s.grossExposure) / Number(s.equity) : 0);
   const cashW = (s?: { equity: string; cash: string }) => (s && Number(s.equity) > 0 ? Number(s.cash) / Number(s.equity) : 1);

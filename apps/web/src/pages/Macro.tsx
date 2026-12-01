@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../api';
 import { LineChart, Sparkline } from '../components/charts';
 import { Term } from '../components/Term';
-import { Badge, Card, ErrorBox, Loading, useAsync } from '../components/ui';
+import { Badge, Card, ErrorBox, Loading, PageHead, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { fmtDate, fmtPeriod, n } from '../format';
 
@@ -27,28 +27,28 @@ export default function Macro() {
   const yc = data.data.yieldCurve;
   return (
     <div className="col">
-      <div className="page-title">
-        <h1>Economy</h1>
-        <span className="small muted">Values as known at the simulated date. Revisions appear only after they were published.</span>
-      </div>
-      <div className="grid g3" style={{ alignItems: 'start' }}>
-        <Card title={<Term id="yield-curve">Yield curve</Term>} className="span2">
+      <PageHead title="Economy" sub="Values as known at the simulated date. Revisions appear only after they were published." />
+      <div className="bento enter">
+        <Card title={<Term id="yield-curve">Yield curve</Term>} icon="globe" className="c8">
           {yc.now.length > 1 ? (
             <YieldCurve now={yc.now} prev={yc.yearAgo} />
           ) : <p className="muted">Not enough Treasury yield series in this dataset.</p>}
         </Card>
-        <Card title="Economic calendar (next 6 weeks)">
+        <Card title="Economic calendar (next 6 weeks)" icon="cal" className="c4">
           {cal.loading ? <Loading /> : (cal.data ?? []).length === 0 ? <p className="muted">No scheduled releases known.</p> : (
             <div style={{ maxHeight: 260, overflowY: 'auto' }}><table><tbody>{cal.data!.map((c, i) => <tr key={i}><td className="small nowrap">{fmtDate(c.date)}</td><td className="small">{c.title}</td></tr>)}</tbody></table></div>
           )}
           <p className="small muted" style={{ marginTop: 6 }}>Only events scheduled in advance are listed; emergency decisions are not known before they happen. <Term id="consensus">Consensus forecasts</Term> are not available for historical data.</p>
         </Card>
-      </div>
       {groups.map(([cat, list]) => (
-        <Card key={cat} title={TERM_FOR[cat] ? <Term id={TERM_FOR[cat]}>{cat}</Term> : cat}>
-          <div className="grid g4">
+        <Card key={cat} title={TERM_FOR[cat] ? <Term id={TERM_FOR[cat]}>{cat}</Term> : cat} icon="chart" className={list.length >= 3 ? 'c12' : list.length === 2 ? 'c8' : 'c4'}>
+          <div className={`grid ${list.length >= 3 ? 'g4' : list.length === 2 ? 'g2' : ''}`}>
             {list.map((s: any) => (
-              <button key={s.id} className={`choice ${sel === s.id ? 'on' : ''}`} onClick={() => setSel(s.id)}>
+              <button key={s.id} className={`choice ${sel === s.id ? 'on' : ''}`} onClick={() => {
+                setSel(s.id);
+                // The chart of the chosen series is at the end of the page.
+                setTimeout(() => document.getElementById('series-detail')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
+              }} aria-pressed={sel === s.id}>
                 <div className="row between"><b className="small">{s.name}</b>{s.provenance === 'synthetic' && <Badge kind="synthetic" />}</div>
                 <div className="row between">
                   <span className="mono" style={{ fontSize: 16 }}>{s.latest ? n(s.latest.value, s.units === 'percent' ? 2 : 1) : '—'}</span>
@@ -67,7 +67,7 @@ export default function Macro() {
         </Card>
       ))}
       {sel && (
-        <Card title={detail.data?.info?.name ?? sel} actions={<>
+        <Card id="series-detail" title={detail.data?.info?.name ?? sel} icon="chart" className="c12" actions={<>
           <label className="check small"><input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} /> Only values with a recorded original release</label>
           <select value={years} onChange={(e) => setYears(Number(e.target.value))} aria-label="Period"><option value={2}>2y</option><option value={5}>5y</option><option value={10}>10y</option><option value={30}>30y</option></select>
         </>}>
@@ -79,13 +79,14 @@ export default function Macro() {
               })()}
               <LineChart height={260} series={[
                 { label: 'Latest known value', color: 'var(--accent)', data: detail.data.latest.filter((o: any) => !strict || !o.estimated).map((o: any) => ({ time: o.period, value: o.value })) },
-                ...(detail.data.firstReleases.length ? [{ label: 'As first released', color: '#f59e0b', width: 1, data: detail.data.firstReleases.map((o: any) => ({ time: o.period, value: o.value })) }] : []),
+                ...(detail.data.firstReleases.length ? [{ label: 'As first released', color: 'var(--series-4)', width: 1, data: detail.data.firstReleases.map((o: any) => ({ time: o.period, value: o.value })) }] : []),
               ]} />
               <p className="small muted">{detail.data.info.description ?? ''} Source: {detail.data.info.source}. Units: {detail.data.info.units}. Vintage handling: {detail.data.info.vintageMode.replace(/_/g, ' ')}.</p>
             </>
           )}
         </Card>
       )}
+      </div>
     </div>
   );
 }

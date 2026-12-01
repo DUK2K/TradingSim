@@ -217,6 +217,8 @@ export interface CostStats {
   fees: number;
   implicit: number;
   total: number;
+  /** total as a share of the equity on the first day (null when that is not positive). */
+  totalPctOfStart: number | null;
   turnover: number | null;
   tradeCount: number;
 }
@@ -230,7 +232,9 @@ export function costStats(fills: Fill[], daily: DailySnapshot[]): CostStats {
   const avgEq = daily.length ? mean(daily.map((d) => Number(d.equity))) : 0;
   const years = daily.length > 1 ? (daily.length - 1) / 252 : 0;
   const turnover = avgEq > 0 && years > 0 ? traded / 2 / avgEq / Math.max(years, 1 / 52) : null;
-  return { commissions, fees, implicit, total: commissions + fees + implicit, turnover: years >= 1 ? turnover : turnover, tradeCount: player.length };
+  const total = commissions + fees + implicit;
+  const startEq = daily.length ? Number(daily[0].equity) : 0;
+  return { commissions, fees, implicit, total, totalPctOfStart: startEq > 0 ? total / startEq : null, turnover, tradeCount: player.length };
 }
 
 export interface AttributionRow {

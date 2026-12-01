@@ -126,7 +126,7 @@ async function main() {
     await step('every page renders', async () => {
       for (const [route, text] of [
         ['/dashboard', 'Your holdings'],
-        ['/news', 'How to read this feed'],
+        ['/news', 'Everything here was public by the simulated date'],
         ['/macro', 'Yield curve'],
         ['/analytics', 'Return vs. benchmarks'],
         ['/report', 'Summary'],

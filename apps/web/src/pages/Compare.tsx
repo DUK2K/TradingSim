@@ -5,7 +5,7 @@ import { Badge, Card, DataTable, ErrorBox, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { money, n, pct } from '../format';
 
-const COLORS = ['#3b82f6', '#f59e0b', '#22c55e', '#a78bfa', '#ef4444', '#22d3ee', '#f472b6'];
+const COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--pos)', 'var(--warn)'];
 
 export default function Compare() {
   const { profile } = useApp();

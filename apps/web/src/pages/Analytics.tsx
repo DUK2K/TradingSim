@@ -1,11 +1,12 @@
 import { api } from '../api';
 import { BarsH, LineChart } from '../components/charts';
 import { Term } from '../components/Term';
-import { Card, DataTable, ErrorBox, Figure, Figures, Loading, Stat, useAsync } from '../components/ui';
+import { Card, DataTable, ErrorBox, Figure, Figures, Loading, PageHead, Stat, useAsync } from '../components/ui';
 import { useApp } from '../context';
 import { cls, money, n, pct } from '../format';
 
-const COLORS = ['#f59e0b', '#a78bfa', '#22d3ee', '#f472b6', '#94a3b8', '#84cc16', '#fb923c'];
+// Benchmarks; the account itself is drawn in --series-1.
+const COLORS = ['var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--accent-2)', 'var(--pos)', 'var(--warn)'];
 
 export function MetricsGrid({ m }: { m: any }) {
   return (
@@ -26,27 +27,25 @@ export default function Analytics() {
   if (a.loading && !a.data) return <Loading />;
   if (a.error) return <ErrorBox error={a.error} onRetry={a.reload} />;
   const d = a.data;
-  const start = d.equity[0]?.equity ?? 1;
-  const norm = (s: any[]) => s.map((x) => ({ time: x.date, value: (x.equity / (s[0]?.equity || 1) - 1) * 100 }));
+  const norm = (s: any[]) => s.map((x) => ({ time: x.date, value: x.ret * 100 }));
   return (
     <div className="col">
-      <div className="page-title"><h1>Performance</h1><span className="small muted">Benchmarks start with the same capital and pay the same costs, run by the same engine.</span></div>
+      <PageHead title="Performance" sub="Benchmarks start with the same capital and pay the same costs, run by the same engine." />
       {d.metrics.warnings.length > 0 && <div className="banner warn small">{d.metrics.warnings.join(' ')}</div>}
       <MetricsGrid m={d.metrics} />
-      <Card title="Return vs. benchmarks (%)">
-        <LineChart percent height={300} series={[{ label: 'You', color: 'var(--accent)', data: norm(d.equity), width: 3 }, ...d.benchmarks.filter((b: any) => b.available).map((b: any, i: number) => ({ label: b.label, color: COLORS[i % COLORS.length], data: norm(b.series), width: 1 }))]} />
+      <div className="bento enter">
+      <Card title="Return vs. benchmarks (%)" icon="chart" className="c12">
+        <LineChart percent height={300} series={[{ label: 'You', color: 'var(--series-1)', data: norm(d.equity), width: 3 }, ...d.benchmarks.filter((b: any) => b.available).map((b: any, i: number) => ({ label: b.label, color: COLORS[i % COLORS.length], data: norm(b.series), width: 1 }))]} />
       </Card>
-      <div className="grid g2">
-        <Card title={<Term id="drawdown">Drawdown</Term>}><LineChart percent height={200} series={[{ label: 'Drawdown', color: 'var(--neg)', data: d.drawdown.map((x: any) => ({ time: x.date, value: x.drawdown * 100 })) }]} /></Card>
-        <Card title="Exposure over time ($)">
-          <LineChart height={200} series={[
-            { label: 'Long', color: '#22c55e', data: d.equity.map((x: any) => ({ time: x.date, value: x.long })) },
-            { label: 'Short', color: '#ef4444', data: d.equity.map((x: any) => ({ time: x.date, value: x.short })) },
-            { label: 'Cash', color: '#94a3b8', data: d.equity.map((x: any) => ({ time: x.date, value: x.cash })) },
+        <Card title={<Term id="drawdown">Drawdown</Term>} icon="movers" className="c6"><LineChart percent height={200} series={[{ label: 'Drawdown', color: 'var(--neg)', data: d.drawdown.map((x: any) => ({ time: x.date, value: x.drawdown * 100 })) }]} /></Card>
+        <Card title="Exposure over time ($)" icon="layers" className="c6">
+          <LineChart money height={200} series={[
+            { label: 'Long', color: 'var(--pos)', data: d.equity.map((x: any) => ({ time: x.date, value: x.long })) },
+            { label: 'Short', color: 'var(--neg)', data: d.equity.map((x: any) => ({ time: x.date, value: x.short })) },
+            { label: 'Cash', color: 'var(--series-5)', data: d.equity.map((x: any) => ({ time: x.date, value: x.cash })) },
           ]} />
         </Card>
-      </div>
-      <Card title="Benchmark comparison" flush>
+      <Card title="Benchmark comparison" icon="target" className="c12" flush>
         <DataTable rows={[{ label: 'Your account', metrics: d.metrics, available: true }, ...d.benchmarks]} columns={[
           { key: 'l', label: 'Strategy', render: (b: any) => <><b>{b.label}</b>{!b.available && <div className="small muted">{b.reason}</div>}</> },
           { key: 'r', label: 'Total return', render: (b: any) => (b.metrics ? <span className={cls(b.metrics.totalReturn)}>{pct(b.metrics.totalReturn)}</span> : '—'), num: true },
@@ -57,13 +56,10 @@ export default function Analytics() {
         ]} />
         <p className="small muted" style={{ padding: '0 14px 10px' }}>Buy-and-hold benchmarks invest at the first open and reinvest dividends; the 60/40 portfolio rebalances quarterly; T-bills accrue the 3-month bill rate. When a proxy has no data for the period it is shown as unavailable rather than approximated.</p>
       </Card>
-      <div className="grid g3">
-        <Card title="Attribution by instrument"><BarsH rows={d.attribution.instrument.slice(0, 12).map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => money(v, 0)} /></Card>
-        <Card title="By sector"><BarsH rows={d.attribution.sector.map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => money(v, 0)} /></Card>
-        <Card title="By asset class"><BarsH rows={d.attribution.assetClass.map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => money(v, 0)} /></Card>
-      </div>
-      <div className="grid g3">
-        <Card title="Trades">
+        <Card title="Attribution by instrument" icon="list" className="c4"><BarsH rows={d.attribution.instrument.slice(0, 12).map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => money(v, 0)} /></Card>
+        <Card title="By sector" icon="pie" className="c4"><BarsH rows={d.attribution.sector.map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => money(v, 0)} /></Card>
+        <Card title="By asset class" icon="pie" className="c4"><BarsH rows={d.attribution.assetClass.map((x: any) => ({ label: x.label, value: x.pnl }))} format={(v) => money(v, 0)} /></Card>
+        <Card title="Trades" icon="swap" className="c4">
           <dl className="kv-list">
             <dt>Closed trades</dt><dd>{d.trades.closedTrades}</dd>
             <dt>Win rate</dt><dd>{pct(d.trades.winRate, 0, false)}</dd>
@@ -73,17 +69,17 @@ export default function Analytics() {
           </dl>
           {d.trades.smallSample && <p className="small warn">Fewer than 10 closed trades: a small sample.</p>}
         </Card>
-        <Card title="Costs and turnover">
+        <Card title="Costs and turnover" icon="wallet" className="c4">
           <dl className="kv-list">
             <dt>Commissions</dt><dd>{money(d.costs.commissions)}</dd>
             <dt>Regulatory fees</dt><dd>{money(d.costs.fees)}</dd>
             <dt><Term id="spread">Spread &amp; slippage</Term></dt><dd>{money(d.costs.implicit)}</dd>
-            <dt>Total</dt><dd>{money(d.costs.total)} ({pct(d.costs.total / start, 2, false)})</dd>
+            <dt>Total</dt><dd>{money(d.costs.total)} ({pct(d.costs.totalPctOfStart, 2, false)})</dd>
             <dt><Term id="turnover">Turnover</Term></dt><dd>{d.costs.turnover === null ? '—' : `${n(d.costs.turnover, 1)}× / yr`}</dd>
             <dt>Executions</dt><dd>{d.costs.tradeCount}</dd>
           </dl>
         </Card>
-        <Card title="Risk habits">
+        <Card title="Risk habits" icon="shield" className="c4">
           <dl className="kv-list">
             <dt>Average cash</dt><dd>{pct(d.exposure.averageCashWeight, 0, false)}</dd>
             <dt>Average / max gross leverage</dt><dd>{n(d.exposure.averageGrossLeverage, 2)}× / {n(d.exposure.maxGrossLeverage, 2)}×</dd>

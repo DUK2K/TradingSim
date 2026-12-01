@@ -509,7 +509,8 @@ export function analytics(sim: Simulation, bench: BenchmarkRunner, md: MarketDat
     exposure: exposureStats(daily),
     predictions: predictionStats(sim.state.predictions),
     drawdown: sample(drawdowns(daily).series),
-    equity: sample(daily.map((d) => ({ date: d.date, equity: Number(d.equity), cash: Number(d.cash), long: Number(d.longValue), short: Number(d.shortValue), options: Number(d.optionValue), gross: Number(d.grossExposure) }))),
+    // ret: return since the first day, for charts that compare paths from the same start.
+    equity: sample(daily.map((d) => ({ date: d.date, equity: Number(d.equity), ret: sinceStart(daily, d.equity), cash: Number(d.cash), long: Number(d.longValue), short: Number(d.shortValue), options: Number(d.optionValue), gross: Number(d.grossExposure) }))),
     benchmarks: results.map((b) => ({
       id: b.spec.id,
       label: b.spec.label,
@@ -517,12 +518,18 @@ export function analytics(sim: Simulation, bench: BenchmarkRunner, md: MarketDat
       available: b.available,
       reason: b.reason ?? null,
       metrics: b.available && b.daily.length > 1 ? riskMetrics(b.daily) : null,
-      series: b.available ? sample(b.daily.map((d) => ({ date: d.date, equity: Number(d.equity) }))) : [],
+      series: b.available ? sample(b.daily.map((d) => ({ date: d.date, equity: Number(d.equity), ret: sinceStart(b.daily, d.equity) }))) : [],
     })),
     attribution: { instrument: groupAttribution(byInst, lookup, 'instrument'), sector: groupAttribution(byInst, lookup, 'sector'), assetClass: groupAttribution(byInst, lookup, 'assetClass') },
     allocation: allocationNow(sim),
     dataset: { synthetic: md.info().synthetic },
   };
+}
+
+/** Return from the first point of a daily series to a value (0 when the start is not positive). */
+function sinceStart(daily: Array<{ equity: unknown }>, equity: unknown): number {
+  const start = D(String(daily[0]?.equity ?? 0));
+  return start.gt(0) ? (r4(D(String(equity)).div(start).minus(1).toNumber()) ?? 0) : 0;
 }
 
 function allocationNow(sim: Simulation) {

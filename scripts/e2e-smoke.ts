@@ -148,7 +148,7 @@ async function main() {
       for (const [link, text] of [
         ['Overview', 'Positions'],
         ['Portfolio', 'Account value'],
-        ['News', 'How to read this feed'],
+        ['News', 'Everything here was public by the simulated date'],
         ['Economy', 'Yield curve'],
         ['Performance', 'Return vs. benchmarks'],
         ['Report', 'Educational score'],
