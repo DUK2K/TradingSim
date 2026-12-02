@@ -82,7 +82,7 @@ export default function Journal() {
             <DataTable rows={[...data.data.predictions].reverse()} empty="No predictions yet." columns={[
               { key: 'd', label: 'Made', render: (x: any) => fmtDate(x.date) },
               { key: 'i', label: 'Instrument', render: (x: any) => <b>{symbol(x.instrumentId)}</b> },
-              { key: 'p', label: 'Prediction', render: (x: any) => <span className="small">{x.direction} over {x.horizonWeeks} wk{x.targetPrice ? `, target ${price(x.targetPrice)}` : ''}{x.movePct !== undefined ? `, ${x.movePct}%` : ''} · {x.confidence}% confident</span> },
+              { key: 'p', label: 'Prediction', render: (x: any) => <span className="small">{x.direction} over {x.horizonWeeks} wk{x.targetPrice ? `, target ${price(x.targetPrice)}` : ''}{x.movePct !== undefined ? `, ${x.movePct} %` : ''} · {x.confidence} % confident</span> },
               { key: 'r', label: 'Reference', render: (x: any) => price(x.referencePrice), num: true },
               { key: 'o', label: 'Outcome', render: (x: any) => x.outcome ? <span className="small"><b className={x.outcome.directionCorrect ? 'pos' : 'neg'}>{x.outcome.directionCorrect ? 'Right' : 'Wrong'}</b> · moved {n(x.outcome.realizedMovePct, 1)} %{x.outcome.targetReached !== undefined ? ` · target ${x.outcome.targetReached ? `hit ${fmtDate(x.outcome.targetReachedDate)}` : 'not reached'}` : ''} · Brier {x.outcome.brier}</span> : <span className="muted small">open until week {x.weekIndex + x.horizonWeeks}</span> },
             ]} />
@@ -117,7 +117,7 @@ export default function Journal() {
             <label className="field">Price target<input inputMode="decimal" value={f.priceTarget ?? ''} onChange={set('priceTarget')} /></label>
             <label className="field">Expected move %<input inputMode="decimal" value={f.expectedMovePct ?? ''} onChange={set('expectedMovePct')} /></label>
             <label className="field">Timeframe (weeks)<input inputMode="numeric" value={f.timeframeWeeks ?? ''} onChange={set('timeframeWeeks')} /></label>
-            <label className="field">Confidence: {f.confidence}%<input type="range" min={50} max={100} value={f.confidence ?? 60} onChange={set('confidence')} /></label>
+            <label className="field">Confidence: {f.confidence} %<input type="range" min={50} max={100} value={f.confidence ?? 60} onChange={set('confidence')} /></label>
             <span />
             <label className="field span3">Relevant information<textarea value={f.supportingInfo ?? ''} onChange={set('supportingInfo')} placeholder="Data, filings, releases or news you relied on" /></label>
             <label className="field">Perceived risks<textarea value={f.risks ?? ''} onChange={set('risks')} /></label>
@@ -135,7 +135,7 @@ export default function Journal() {
             <label className="field">Horizon (weeks)<input inputMode="numeric" value={p.horizonWeeks} onChange={(e) => setP({ ...p, horizonWeeks: e.target.value })} /></label>
             <label className="field">Target price (optional)<input inputMode="decimal" value={p.targetPrice ?? ''} onChange={(e) => setP({ ...p, targetPrice: e.target.value })} /></label>
             <label className="field">Expected move % (optional)<input inputMode="decimal" value={p.movePct ?? ''} onChange={(e) => setP({ ...p, movePct: e.target.value })} /></label>
-            <label className="field span2">Confidence the direction is right: {p.confidence}%<input type="range" min={50} max={100} value={p.confidence} onChange={(e) => setP({ ...p, confidence: e.target.value })} /></label>
+            <label className="field span2">Confidence the direction is right: {p.confidence} %<input type="range" min={50} max={100} value={p.confidence} onChange={(e) => setP({ ...p, confidence: e.target.value })} /></label>
             <label className="field" style={{ gridColumn: 'span 4' }}>Rationale<textarea value={p.rationale ?? ''} onChange={(e) => setP({ ...p, rationale: e.target.value })} /></label>
           </div>
           <p className="small muted">Resolved automatically at the horizon against split-adjusted closes. Direction, magnitude and timing are scored separately from profit.</p>

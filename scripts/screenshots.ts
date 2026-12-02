@@ -52,7 +52,11 @@ async function main() {
   };
   const profile = await call('POST', '/api/profiles', { name: 'Screens' });
   if (process.argv.includes('--light')) await call('PATCH', `/api/profiles/${profile.id}`, { lightTheme: true });
-  const game = await call('POST', '/api/games', { profileId: profile.id, datasetId: 'synthetic-training', preset: 'standard', mode: 'replay', startDate: '2007-01-08', duration: '1y', mystery: false, startingCapital: '100000' });
+  // --sandbox: an "Everything on" game (margin, short positions, an option) to see those screens too.
+  const sandbox = process.argv.includes('--sandbox');
+  const game = await call('POST', '/api/games', sandbox
+    ? { profileId: profile.id, datasetId: 'synthetic-training', preset: 'everything', mode: 'sandbox', startDate: '2007-01-08', duration: 'unlimited', mystery: false, startingCapital: '100000' }
+    : { profileId: profile.id, datasetId: 'synthetic-training', preset: 'standard', mode: 'replay', startDate: '2007-01-08', duration: '1y', mystery: false, startingCapital: '100000' });
   const order = (o: Record<string, unknown>) => call('POST', `/api/games/${game.id}/orders`, { tif: 'gtc', ...o });
   for (const [id, q] of [['SYN:MKT', '120'], ['SYN:XTEC', '150'], ['SYN:BOND', '200']]) await order({ instrumentId: id, action: 'buy', type: 'market', quantity: q, tif: 'day' });
   for (let i = 0; i < 6; i++) await call('POST', `/api/games/${game.id}/advance`);
@@ -62,6 +66,13 @@ async function main() {
   await call('POST', `/api/games/${game.id}/advance`);
   await order({ instrumentId: stock.id, action: 'buy', type: 'limit', limitPrice: (stock.price * 0.95).toFixed(2), quantity: '40' });
   await order({ instrumentId: 'SYN:MKT', action: 'sell', type: 'stop', stopPrice: '1', quantity: '20' }).catch(() => undefined);
+  if (sandbox) {
+    await order({ instrumentId: 'SYN:XFIN', action: 'short', type: 'market', quantity: '300', tif: 'day' });
+    const chain = await call('GET', `/api/games/${game.id}/options/SYN:MKT?expiry=`);
+    const row = chain.chains[0].rows.find((r: { call?: { id: string }; strike: number }) => r.call && r.strike >= chain.underlying.price);
+    await order({ instrumentId: row.call.id, action: 'buy', type: 'market', quantity: '2', tif: 'day' });
+    await call('POST', `/api/games/${game.id}/advance`);
+  }
 
   const browser = await chromium.launch();
   const pages = [
@@ -79,7 +90,8 @@ async function main() {
     ['settings', '/#/settings'],
     ['compare', '/#/compare'],
     ['games', '/#/'],
-  ].filter(([n]) => !only || only.includes(n));
+    ['derivatives', '/#/derivatives'],
+  ].filter(([n]) => (!only || only.includes(n)) && (sandbox || n !== 'derivatives'));
   for (const [vname, w, h] of VIEWPORTS.filter(([n]) => !sizes || sizes.includes(n))) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
     const page = await ctx.newPage();
@@ -98,7 +110,7 @@ async function main() {
     for (const [name, path] of pages) {
       await page.goto(base + path);
       await page.waitForTimeout(1500);
-      await page.screenshot({ path: join(out, `${name}-${view}${process.argv.includes('--light') ? '-light' : ''}-${vname}.png`), fullPage: true });
+      await page.screenshot({ path: join(out, `${name}-${view}${process.argv.includes('--light') ? '-light' : ''}${sandbox ? '-sandbox' : ''}-${vname}.png`), fullPage: true });
       const overflow = await page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
       if (overflow > 0) console.log(`  ${name} at ${vname}: horizontal overflow of ${overflow}px`);
       // Anything in the top bar cut off at the right edge (the bar itself does not scroll).

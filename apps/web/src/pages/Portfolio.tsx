@@ -6,7 +6,7 @@ import { ExportLink } from '../components/ExportLink';
 import { Term } from '../components/Term';
 import { Card, CardHead, Change, DataTable, ErrorBox, IdBadge, Loading, Modal, Tabs, useAsync } from '../components/ui';
 import { useApp } from '../context';
-import { cls, fmtDate, money, n, pct, price, qty, signedMoney } from '../format';
+import { bpNote, cls, fmtDate, money, n, pct, price, qty, signedMoney } from '../format';
 import { useCountUp } from '../hooks';
 
 export default function Portfolio() {
@@ -179,7 +179,7 @@ function AccountCard({ a, analytics, error, onRetry }: { a: any; analytics: any;
       </div>
       <dl className="substats">
         <div><dt>Cash</dt><dd>{money(a.cash)}</dd><span className="small muted">{Number(a.marginLoan) > 0 ? `Borrowed ${money(a.marginLoan)}` : `Settled ${money(a.settledCash)}`}</span></div>
-        <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd>{Number(a.reserved) > 0 && <span className="small muted">{money(a.reserved)} held for waiting orders</span>}</div>
+        <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd>{(Number(a.reserved) > 0 || Number(a.pendingSaleCredit) > 0) && <span className="small muted">{bpNote(a, '')}</span>}</div>
         <div><dt><Term id="unrealized">Unrealised gain</Term></dt><dd className={cls(a.unrealizedPnl)}>{signedMoney(a.unrealizedPnl)}</dd><span className="small muted">Realised {signedMoney(a.realizedPnl)}</span></div>
         <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Income {money(a.income)}</span></div>
       </dl>

@@ -85,7 +85,8 @@ export function pct(x: unknown, dp = 2, signed = true): string {
   if (x === null || x === undefined || !Number.isFinite(v)) return '—';
   let s = (v * 100).toFixed(dp);
   if (Number(s) === 0) s = (0).toFixed(dp);
-  return `${signed && Number(s) > 0 ? '+' : ''}${s.replace('-', '−')} %`;
+  // A no-break space keeps the number and its % on the same line.
+  return `${signed && Number(s) > 0 ? '+' : ''}${s.replace('-', '−')}\u00a0%`;
 }
 
 export function n(x: unknown, dp = 2): string {
@@ -119,4 +120,20 @@ export function provenanceLabel(p: string): string {
       derived: 'Derived',
     } as Record<string, string>
   )[p] ?? p;
+}
+
+/** What a buying-power figure includes: money held for waiting purchases and money from waiting sales. */
+export function bpNote(a: { reserved?: string | number; pendingSaleCredit?: string | number }, otherwise: string): string {
+  const parts: string[] = [];
+  if (Number(a.reserved) > 0) parts.push(`${money(a.reserved)} held for waiting orders`);
+  if (Number(a.pendingSaleCredit) > 0) parts.push(`includes ${money(a.pendingSaleCredit)} from waiting sales`);
+  return parts.length ? parts.join('; ') : otherwise;
+}
+
+/** A per-share cash amount (dividends, cash in lieu): at least two decimals, more only when the amount has them. */
+export function perShare(x: unknown): string {
+  const v = num(x);
+  if (x === null || x === undefined || !Number.isFinite(v)) return '—';
+  const decimals = Math.min(6, Math.max(2, (String(x).split('.')[1] ?? '').replace(/0+$/, '').length));
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }

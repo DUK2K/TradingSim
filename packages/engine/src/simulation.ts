@@ -1252,20 +1252,51 @@ export class Simulation {
     const grossAfter = v.risk.grossExposure.minus(valueBefore.abs()).plus(valueAfter.abs());
     const others = v.items.filter((it) => it.instrumentId !== inst.id);
     const maintOthers = others.reduce((a, it) => a.plus(it.maintenance), ZERO);
-    // Margin-call price for this instrument, other positions held constant.
+    // Margin-call price for this instrument, other positions held constant: where equity meets the
+    // maintenance requirement, found with the margin model itself (so the $5-a-share minimum for
+    // low-priced shorts and fully paid funds are handled too).
     let callPrice: Decimal | null = null;
-    const q = signedAfter.abs().times(mult);
-    if (q.gt(0)) {
-      if (signedAfter.gt(0)) {
-        // E + Q(P − P0) = R + m Q P  →  P = (R − E + Q P0) / (Q (1 − m))
-        const m = this.margin.longMaintenance;
-        const p = maintOthers.minus(equity).plus(q.times(price)).div(q.times(ONE.minus(m)));
-        callPrice = p.gt(0) ? p : null;
+    const absQty = signedAfter.abs();
+    if (absQty.gt(0)) {
+      const side = signedAfter.gt(0) ? 'long' : 'short';
+      const surplus = (p: Decimal) =>
+        equity.plus(signedAfter.times(p.minus(price)).times(mult)).minus(maintOthers).minus(cashInstrumentRequirement(this.margin, inst.kind, side, absQty, p, mult).maintenance);
+      if (side === 'long') {
+        // Surplus rises with the price: a call below the latest close if it is negative near zero.
+        const floor = D('0.0001');
+        if (surplus(floor).lt(0)) {
+          let lo = floor;
+          let hi = price;
+          if (surplus(hi).lte(0)) callPrice = price;
+          else {
+            for (let i = 0; i < 80; i++) {
+              const mid = lo.plus(hi).div(2);
+              if (surplus(mid).lt(0)) lo = mid;
+              else hi = mid;
+            }
+            callPrice = hi;
+          }
+        }
       } else {
-        // E − Q(P − P0) = R + s Q P  →  P = (E + Q P0 − R) / (Q (1 + s))
-        const sm = this.margin.shortMaintenance;
-        const p = equity.plus(q.times(price)).minus(maintOthers).div(q.times(ONE.plus(sm)));
-        callPrice = p.gt(0) ? p : null;
+        // Surplus falls as the price rises: search upwards from the latest close.
+        if (surplus(price).lte(0)) callPrice = price;
+        else {
+          let lo = price;
+          let hi = price.times(2);
+          let n = 0;
+          while (surplus(hi).gt(0) && n++ < 60) {
+            lo = hi;
+            hi = hi.times(2);
+          }
+          if (surplus(hi).lte(0)) {
+            for (let i = 0; i < 80; i++) {
+              const mid = lo.plus(hi).div(2);
+              if (surplus(mid).gt(0)) lo = mid;
+              else hi = mid;
+            }
+            callPrice = lo;
+          }
+        }
       }
     }
     const scenarios = [-0.2, -0.1, 0.1, 0.2].map((move) => {

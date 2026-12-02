@@ -49,7 +49,7 @@ export default function Analytics() {
         <DataTable rows={[{ label: 'Your account', metrics: d.metrics, available: true }, ...d.benchmarks]} columns={[
           { key: 'l', label: 'Strategy', render: (b: any) => <><b>{b.label}</b>{!b.available && <div className="small muted">{b.reason}</div>}</> },
           { key: 'r', label: 'Total return', render: (b: any) => (b.metrics ? <span className={cls(b.metrics.totalReturn)}>{pct(b.metrics.totalReturn)}</span> : '—'), num: true },
-          { key: 'rel', label: 'You minus', render: (b: any) => (b.excessReturn !== null && b.excessReturn !== undefined ? <span className={cls(b.excessReturn)}>{pct(b.excessReturn)}</span> : ''), num: true },
+          { key: 'rel', label: 'You minus benchmark', render: (b: any) => (b.excessReturn !== null && b.excessReturn !== undefined ? <span className={cls(b.excessReturn)}>{pct(b.excessReturn)}</span> : ''), num: true },
           { key: 'v', label: 'Volatility', render: (b: any) => pct(b.metrics?.volatility, 1, false), num: true },
           { key: 'dd', label: 'Max drawdown', render: (b: any) => pct(b.metrics?.maxDrawdown, 1), num: true },
           { key: 's', label: 'Sharpe', render: (b: any) => n(b.metrics?.sharpe, 2), num: true },

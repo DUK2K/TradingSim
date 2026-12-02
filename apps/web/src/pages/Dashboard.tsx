@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, enc, gameCmd } from '../api';
 import { AdvanceButton } from '../components/Advance';
@@ -7,7 +7,7 @@ import { Icon } from '../components/icons';
 import { Term } from '../components/Term';
 import { Badge, CardHead, Change, DataTable, ErrorBox, IdBadge, Loading, More, PageHead, useAsync, WeekRing } from '../components/ui';
 import { useApp } from '../context';
-import { cls, fmtDate, fmtRange, money, pct, price, qty, signedMoney } from '../format';
+import { bpNote, cls, fmtDate, fmtRange, money, pct, price, qty, signedMoney } from '../format';
 import { useCountUp } from '../hooks';
 
 const chg = (v: number | null | undefined, dp = 1) => (v === null || v === undefined ? '—' : pct(v, dp));
@@ -102,13 +102,14 @@ export default function Dashboard() {
   );
 
   const waiting = (
-    <section className="card c4" aria-label="Waiting orders">
-      <CardHead icon={<Icon name="clock" />} title="Waiting orders">
+    <div className="waiting">
+      <div className="row between" style={{ marginBottom: 4 }}>
+        <h3 className="small" style={{ margin: 0, fontWeight: 600 }}>Waiting orders</h3>
         <Link to="/portfolio?tab=orders" className="small">All orders</Link>
-      </CardHead>
+      </div>
       {cancelErr && <p className="field-msg error">{cancelErr}</p>}
       {d.openOrders.length === 0 ? (
-        <p className="muted small">No orders waiting. Orders you place are checked when you play the next week.</p>
+        <p className="muted small" style={{ margin: 0 }}>No orders waiting. Orders you place are checked when you play the next week.</p>
       ) : (
         <div className="txlist">
           {d.openOrders.map((o: any) => (
@@ -123,7 +124,7 @@ export default function Dashboard() {
           ))}
         </div>
       )}
-    </section>
+    </div>
   );
 
   const news = (span: string) => (
@@ -163,7 +164,7 @@ export default function Dashboard() {
   );
 
   const market = (span: string, rows: number) => (
-    <section className={`card ${span}`} aria-label="Market this week">
+    <section className={`card fit ${span}`} aria-label="Market this week">
       <CardHead icon={<Icon name="chart" />} title="Market this week">
         <Link to="/markets" className="small">All markets</Link>
       </CardHead>
@@ -195,12 +196,11 @@ export default function Dashboard() {
         {alerts}
         <div className="bento enter">
           <AccountCard d={d} />
-          <NextStep d={d} />
+          <NextStep d={d} waiting={waiting} />
           {holdings}
-          {waiting}
-          {news('c6')}
-          {upcoming('c6')}
-          <section className="card c12" aria-label="More details">
+          {news('c4')}
+          {upcoming('c4')}
+          <section className="card c8" aria-label="More details">
             <More label="Show details: chart, market and costs">
               <div className="grid g2" style={{ gap: 28, marginTop: 8 }}>
                 <div>
@@ -231,10 +231,9 @@ export default function Dashboard() {
       {alerts}
       <div className="bento enter">
         <AccountCard d={d} />
-        <NextStep d={d} />
+        <NextStep d={d} waiting={waiting} />
         {holdings}
         {market('c4', 6)}
-        {waiting}
         {upcoming('c4')}
         {news('c4')}
         <section className="card c4" aria-label="Benchmarks">
@@ -249,7 +248,7 @@ export default function Dashboard() {
             </ul>
           )}
         </section>
-        <section className="card c4" aria-label="Weekly movers">
+        <section className="card c6" aria-label="Weekly movers">
           <CardHead icon={<Icon name="movers" />} title="Weekly movers (stocks)" />
           {d.movers.gainers.length === 0 ? <p className="muted small">Not enough trading history yet.</p> : (
             <div className="grid g2" style={{ gap: 12 }}>
@@ -261,7 +260,7 @@ export default function Dashboard() {
             </div>
           )}
         </section>
-        <section className="card c4" aria-label="Recent activity">
+        <section className="card c6" aria-label="Recent activity">
           <CardHead icon={<Icon name="swap" />} title="Recent activity" />
           {d.lastEvents.length === 0 ? <p className="muted small">No activity yet.</p> : (
             <ul className="events" style={{ marginTop: 0 }}>
@@ -290,11 +289,11 @@ function AccountCard({ d }: { d: any }) {
         <Change value={a.totalReturn} text={chg(a.totalReturn, 2)} />
         <span className="small muted"><span className={cls(a.gain)}>{signedMoney(a.gain)}</span> since you started with {money(a.contributions, 0)}</span>
       </div>
-      <dl className="substats">
+      <dl className={`substats ${easy ? '' : 'six'}`}>
         {easy ? (
           <>
-            <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{Number(a.reserved) > 0 ? `${money(a.reserved)} held for waiting orders` : margin ? 'Includes what you can borrow' : 'Cash you can invest'}</span></div>
-            <div><dt>Invested</dt><dd>{money(a.longValue)}</dd><span className="small muted">{d.positions.length} {d.positions.length === 1 ? 'holding' : 'holdings'}{Number(a.shortValue) > 0 ? ` · short ${money(a.shortValue)}` : ''}</span></div>
+            <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{bpNote(a, margin ? 'Includes what you can borrow' : 'Cash you can invest')}</span></div>
+            <div><dt>Invested</dt><dd>{money(a.longHoldings)}</dd><span className="small muted">{d.positions.length} {d.positions.length === 1 ? 'holding' : 'holdings'}{Number(a.shortValue) > 0 ? ` · short ${money(a.shortValue)}` : ''}</span></div>
             {margin && Number(a.marginLoan) > 0 ? (
               <div><dt><Term id="margin">Borrowed</Term></dt><dd>{money(a.marginLoan)}</dd><span className="small muted">Keep {money(a.maintenanceRequirement)} in equity</span></div>
             ) : (
@@ -304,8 +303,8 @@ function AccountCard({ d }: { d: any }) {
         ) : (
           <>
             <div><dt>Cash</dt><dd>{money(a.cash)}</dd><span className="small muted">Settled {money(a.settledCash)}</span></div>
-            <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{Number(a.reserved) > 0 ? `${money(a.reserved)} reserved` : margin ? 'Margin account' : 'Cash account'}</span></div>
-            <div><dt>Invested</dt><dd>{money(a.longValue)}</dd><span className="small muted">{Number(a.shortValue) > 0 ? `Short ${money(a.shortValue)}` : `${d.positions.length} positions`}</span></div>
+            <div><dt><Term id="buying-power">Buying power</Term></dt><dd>{money(a.buyingPower)}</dd><span className="small muted">{bpNote(a, margin ? 'Margin account' : 'Cash account')}</span></div>
+            <div><dt>Invested</dt><dd>{money(a.longHoldings)}</dd><span className="small muted">{Number(a.shortValue) > 0 ? `Short ${money(a.shortValue)}` : `${d.positions.length} positions`}</span></div>
             <div><dt><Term id="leverage">Gross leverage</Term></dt><dd>{Number(a.leverage ?? 0).toFixed(2)}×</dd><span className="small muted">{margin ? `Maintenance ${money(a.maintenanceRequirement)}` : 'No borrowing'}</span></div>
             <div><dt>Income</dt><dd className={cls(a.income)}>{signedMoney(a.income)}</dd><span className="small muted">Dividends and interest</span></div>
             <div><dt>Costs paid</dt><dd>{money(a.costsPaid)}</dd><span className="small muted">Commissions, fees and charges</span></div>
@@ -322,7 +321,7 @@ function AccountCard({ d }: { d: any }) {
 }
 
 /** What happens next: the week to play, when waiting orders are checked, and the Play button. */
-function NextStep({ d }: { d: any }) {
+function NextStep({ d, waiting }: { d: any; waiting: ReactNode }) {
   const { game, canTrade } = useApp();
   const played = d.weekIndex;
   const total = d.durationWeeks;
@@ -360,6 +359,7 @@ function NextStep({ d }: { d: any }) {
           <p className="small muted" style={{ margin: 0 }}>{game!.imported ? 'This imported game is read-only.' : 'This game cannot be played further.'}</p>
         )}
       </div>
+      {d.status === 'active' && <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>{waiting}</div>}
     </section>
   );
 }

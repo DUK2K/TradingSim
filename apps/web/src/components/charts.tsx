@@ -107,10 +107,10 @@ export function PriceChart({ bars, trades = [], type = 'candle', indicators = {}
     const norm = (bs: Bar[]): Point[] => bs.map((b) => ({ time: b.date, value: (b.close / bs[0].close - 1) * 100 }));
     let main;
     if (comparing) {
-      main = chart.addSeries(LineSeries, { color: css('--series-1'), lineWidth: 2, priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(1)}%` } });
+      main = chart.addSeries(LineSeries, { color: css('--series-1'), lineWidth: 2, priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(1)} %` } });
       main.setData(norm(bars) as never);
       for (const c of compare) {
-        const s = chart.addSeries(LineSeries, { color: color(c.color), lineWidth: 1, priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(1)}%` } });
+        const s = chart.addSeries(LineSeries, { color: color(c.color), lineWidth: 1, priceFormat: { type: 'custom', formatter: (v: number) => `${v.toFixed(1)} %` } });
         const first = c.bars.find((b) => b.date >= bars[0].date);
         if (first) s.setData(c.bars.filter((b) => b.date >= bars[0].date).map((b) => ({ time: b.date, value: (b.close / first.close - 1) * 100 })) as never);
       }
@@ -239,7 +239,7 @@ export function LineChart({ series, height = 260, percent = false, money = false
     if (!ref.current) return;
     const chart = baseChart(ref.current);
     const fmt = percent
-      ? { type: 'custom' as const, formatter: (v: number) => `${v.toFixed(1)}%` }
+      ? { type: 'custom' as const, formatter: (v: number) => `${v.toFixed(1)} %` }
       : money
         ? { type: 'custom' as const, formatter: moneyAxis }
         : undefined;
@@ -354,7 +354,7 @@ export function Heatmap({ items, onClick }: { items: Array<{ id: string; label: 
       {items.map((i) => (
         <div key={i.id} className="tile" style={{ background: color(i.value) }} onClick={() => onClick?.(i.id)} title={i.group}>
           <b>{i.label}</b>
-          <span>{i.value === null ? '—' : `${i.value >= 0 ? '+' : ''}${(i.value * 100).toFixed(1)}%`}</span>
+          <span>{i.value === null ? '—' : `${i.value >= 0 ? '+' : ''}${(i.value * 100).toFixed(1)} %`}</span>
         </div>
       ))}
     </div>

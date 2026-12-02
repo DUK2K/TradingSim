@@ -266,7 +266,7 @@ code { font-family: var(--mono); font-size: 0.92em; background: var(--surface-2)
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
 
 /* Key figures */
-.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .figure { padding: 14px 16px; min-width: 0; border-radius: var(--radius-md); background: var(--surface); }
 .figure .label { font-size: 12.5px; color: var(--text-2); display: block; }
 .figure .value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; display: block; margin-top: 2px; white-space: normal; overflow-wrap: break-word; }
@@ -551,6 +551,13 @@ label.check { display: inline-flex; align-items: center; gap: 8px; cursor: point
 .hero-foot { margin-top: 10px; }
 .trade-col { display: flex; }
 .trade-col > .card { flex: 1; }
+/* Wide screens: the order panel runs beside the chart and the row below it. It does not size those rows
+   (contain: size), and scrolls inside itself when a long estimate is open, so no blank band appears. */
+@media (min-width: 1200px) {
+  .trade-col { grid-row: span 2; contain: size; min-height: 100%; }
+  .trade-col > .card { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .movers-wide .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .trade { display: flex; flex-direction: column; }
 .trade .trade-body { display: flex; flex-direction: column; gap: 14px; }
 .sheet .ticket-actions { position: sticky; bottom: -24px; background: var(--surface); padding: 12px 0 4px; border-top: 1px solid var(--line); }
@@ -624,7 +631,8 @@ label.check { display: inline-flex; align-items: center; gap: 8px; cursor: point
 .bignum.neg { color: var(--neg); }
 .lesson { padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); }
 .pnl-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
-.pnl-bars li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.pnl-bars li { display: grid; grid-template-columns: minmax(56px, max-content) minmax(60px, 1fr) auto; gap: 10px; align-items: center; }
+.pnl-bars .s { max-width: 16ch; }
 .pnl-bars .s { font-weight: 600; }
 .pnl-bars .bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .pnl-bars .bar i { display: block; height: 100%; border-radius: 4px; }
@@ -698,3 +706,23 @@ input[type='file']::file-selector-button { font: inherit; font-size: 13px; borde
 h1, h2, h3, h4, p, li, dd, dt, td, .t, .nm b { overflow-wrap: break-word; }
 .idbadge svg { width: 20px; height: 20px; }
 .idbadge.sm svg { width: 16px; height: 16px; }
+.substats.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 767px) { .substats.six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Games with options and futures have one more tab: keep the top bar within the window down to 1280px. */
+@media (max-width: 1439px) and (min-width: 1280px) {
+  .pillnav > a, .pillnav > .menu > button { padding: 0 11px; }
+  .topbar { gap: 8px; }
+}
+/* Paired form fields that stack when there is no room for both (a select's text cannot wrap). */
+.grid.fields-fit { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+/* Components that adapt to their card's width rather than the window's. */
+.card.trade, .sheet, .card.fit { container-type: inline-size; }
+@container (max-width: 420px) {
+  .stepper { grid-template-columns: 1fr 1fr; }
+  .stepper input { grid-column: 1 / -1; grid-row: 1; }
+}
+@container (max-width: 380px) {
+  /* Narrow lists drop the sparkline so names keep whole words. */
+  .irow { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .irow > svg { display: none; }
+}

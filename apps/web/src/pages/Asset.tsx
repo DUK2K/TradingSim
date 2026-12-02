@@ -5,7 +5,7 @@ import { PriceChart, type IndicatorSet } from '../components/charts';
 import { Term } from '../components/Term';
 import { Badge, Card, Change, DataTable, ErrorBox, IdBadge, Loading, More, Seg, Stat, useAsync } from '../components/ui';
 import { useApp } from '../context';
-import { cls, compactMoney, fmtDate, kindLabel, money, n, pct, price, signedMoney } from '../format';
+import { cls, compactMoney, fmtDate, kindLabel, money, n, pct, perShare, price, signedMoney } from '../format';
 import { resample } from '../indicators';
 
 const RANGES: Array<[string, number]> = [['3M', 92], ['6M', 183], ['1Y', 366], ['3Y', 1096], ['5Y', 1827], ['Max', 12000]];
@@ -117,7 +117,7 @@ export default function AssetPage() {
           {d.announced.length > 0 && <div className="banner">Announced: {d.announced.map((a: any) => `${a.type.replace('_', ' ')} on ${fmtDate(a.exDate)}`).join('; ')}</div>}
           {d.actions.length === 0 ? <p className="muted">No splits, dividends or delistings in the last three years.</p> : (
             <table><tbody>{d.actions.slice(0, 20).map((a: any) => (
-              <tr key={a.id}><td className="small nowrap">{fmtDate(a.exDate)}</td><td className="small">{a.type === 'cash_dividend' ? <><Term id="dividend">Dividend</Term> ${a.amount}</> : a.type === 'split' ? <><Term id="split">Split</Term> {a.ratioTo}-for-{a.ratioFrom}</> : <><Term id="delisting">Delisting</Term> ({a.reason})</>}</td></tr>
+              <tr key={a.id}><td className="small nowrap">{fmtDate(a.exDate)}</td><td className="small">{a.type === 'cash_dividend' ? <><Term id="dividend">Dividend</Term> {perShare(a.amount)}</> : a.type === 'split' ? <><Term id="split">Split</Term> {a.ratioTo}-for-{a.ratioFrom}</> : <><Term id="delisting">Delisting</Term> ({a.reason})</>}</td></tr>
             ))}</tbody></table>
           )}
         </Card>

@@ -228,7 +228,7 @@ export function OrderTicket({ docked = false }: { docked?: boolean }) {
 
   const orderOptions = (
     <div className="col tight">
-      <div className="grid g2">
+      <div className="grid fields-fit">
         <label className="field">
           <span>
             Order type <span className="faint">(<Term id={d.type === 'market' ? 'market-order' : d.type === 'limit' ? 'limit-order' : d.type === 'stop' ? 'stop-order' : d.type === 'stop_limit' ? 'stop-limit' : 'trailing-stop'}>what is this?</Term>)</span>
@@ -471,12 +471,19 @@ const TIF_TEXT: Record<TicketDraft['tif'], string> = {
 function ConfirmOrder(p: { preview: any; draft: TicketDraft; verb: string; unit: string; unit1: string; symbol: string; buySide: boolean; opening: boolean; nextSession?: string; busy: boolean; onBack: () => void; onPlace: () => void }) {
   const { preview: v, draft: d } = p;
   const q = Number(v.quantity);
+  // Focus starts on the safe choice (a repeated Enter cannot place the order unread) without scrolling
+  // the dialog: it opens at the top, on the order itself.
+  const editRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    editRef.current?.focus({ preventScroll: true });
+    editRef.current?.closest('.modal')?.scrollTo({ top: 0 });
+  }, []);
   const typeText: Record<TicketDraft['type'], string> = {
     market: `Market order: it fills at the opening price of that day, plus the modelled spread and slippage. The price is not known in advance.`,
     limit: `Limit ${price(d.limitPrice)}: it fills only if the price trades at ${price(d.limitPrice)} or ${p.buySide ? 'lower' : 'higher'} after allowing for the spread. Touching the limit is not enough, and the simulation assumes the less favourable order of events within a day.`,
     stop: `Stop ${price(d.stopPrice)}: once the price reaches ${price(d.stopPrice)}, it becomes a market order and fills at about that price or worse (gaps fill at the open).`,
     stop_limit: `Stop-limit: once the price reaches ${price(d.stopPrice)}, it becomes a limit order at ${price(d.limitPrice)}, which may still not fill.`,
-    trailing_stop: `Trailing stop: the trigger follows the best price by ${d.trailKind === 'percent' ? `${d.trailValue}%` : price(d.trailValue)}; when it is reached, it becomes a market order.`,
+    trailing_stop: `Trailing stop: the trigger follows the best price by ${d.trailKind === 'percent' ? `${d.trailValue} %` : price(d.trailValue)}; when it is reached, it becomes a market order.`,
   };
   const weight = v.positionWeightAfter !== null && v.positionWeightAfter !== undefined;
   return (
@@ -488,7 +495,7 @@ function ConfirmOrder(p: { preview: any; draft: TicketDraft; verb: string; unit:
         <div><small>Order</small><b>{d.type === 'market' ? 'Market' : d.type === 'limit' ? `Limit ${price(d.limitPrice)}` : d.type === 'stop' ? `Stop ${price(d.stopPrice)}` : d.type === 'stop_limit' ? 'Stop-limit' : 'Trailing stop'}</b></div>
         <div><small>{p.buySide ? 'Estimated total cost' : 'Estimated proceeds'}</small><b>{money(v.estimatedTotal)}</b></div>
         <div><small>{p.opening ? 'Buying power after' : 'Buying power now'}</small><b>{money(p.opening ? v.buyingPowerAfter : v.buyingPowerBefore)}</b></div>
-        {weight && <div><small>{p.symbol} share of account</small><b>{(Number(v.positionWeightBefore) * 100).toFixed(1)}% to {(Number(v.positionWeightAfter) * 100).toFixed(1)}%</b></div>}
+        {weight && <div><small>{p.symbol} share of account</small><b>{pct(v.positionWeightBefore, 1, false)} to {pct(v.positionWeightAfter, 1, false)}</b></div>}
         {Number(v.marginRequirement) > 0 && <div><small>Margin requirement</small><b>{money(v.marginRequirement)}</b></div>}
         {v.leverage && <div><small>Leverage after (limit {Number(v.leverage.maxLeverage).toFixed(1)}×)</small><b>{Number(v.leverage.leverageAfter).toFixed(2)}×</b></div>}
         {v.leverage?.marginCallPrice && <div><small>Margin call if the price {v.leverage.side === 'short' ? 'rises' : 'falls'} to</small><b>{price(v.leverage.marginCallPrice)}</b></div>}
@@ -501,7 +508,7 @@ function ConfirmOrder(p: { preview: any; draft: TicketDraft; verb: string; unit:
       {v.warnings?.length > 0 && <ul className="small warn" style={{ margin: '12px 0 0' }}>{v.warnings.map((w: string) => <li key={w}>{w}</li>)}</ul>}
       <div className="grid g2" style={{ marginTop: 16 }}>
         {/* Focus starts on the safe choice, so a repeated Enter cannot place the order unread. */}
-        <button onClick={p.onBack} autoFocus>Edit order</button>
+        <button ref={editRef} onClick={p.onBack}>Edit order</button>
         <button className={p.buySide ? 'buy' : 'sell'} onClick={p.onPlace} disabled={p.busy}>
           {p.busy ? <span className="spinner" /> : null}
           {p.busy ? 'Placing…' : `Place ${p.verb.toLowerCase()} order`}
@@ -643,6 +650,7 @@ function LeveragePanel({ lv, symbol }: { lv: any; symbol: string }) {
   const ownShare = gross > 0 ? Math.min(1, equity / gross) : 1;
   const levShare = (x: string) => Math.min(1, Number(x) / Math.max(1, Number(lv.maxLeverage)));
   const short = lv.side === 'short';
+  const closed = Number(lv.positionValue) === 0;
   return (
     <section className="lev" aria-label="Leverage after this order">
       <div className="row between" style={{ marginBottom: 8 }}>
@@ -664,7 +672,7 @@ function LeveragePanel({ lv, symbol }: { lv: any; symbol: string }) {
         <li><i className="borrowed" />Borrowed <b className="tnum">{money(lv.borrowed)}</b></li>
         <li>Positions you control <b className="tnum">{money(lv.grossExposure)}</b></li>
       </ul>
-      <table className="lev-table">
+      {!closed && <table className="lev-table">
         <caption className="small muted">If {symbol} moves by…</caption>
         <tbody>
           {lv.scenarios.map((x: any) => (
@@ -675,9 +683,11 @@ function LeveragePanel({ lv, symbol }: { lv: any; symbol: string }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>}
       <p className="small" style={{ margin: '8px 0 0' }}>
-        {lv.marginCallPrice
+        {closed
+          ? <>After this order you hold no {symbol}, so its price no longer affects your account.</>
+          : lv.marginCallPrice
           ? <>Margin call if {symbol} {short ? 'rises' : 'falls'} to <b className="tnum">{price(lv.marginCallPrice)}</b> ({pct(lv.marginCallMove, 0)} from {price(lv.price)}), other holdings unchanged. Positions can then be sold for you.</>
           : <>No margin call from this position alone: even at a price of zero your equity would cover the requirement.</>}
       </p>

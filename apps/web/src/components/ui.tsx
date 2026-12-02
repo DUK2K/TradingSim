@@ -207,7 +207,7 @@ export function WeekRing({ played, total, active }: { played: number; total: num
         <circle className="track" cx="44" cy="44" r={R} style={{ strokeWidth: 7 }} />
         {total ? <circle className="fill" cx="44" cy="44" r={R} style={{ strokeWidth: 7 }} strokeDasharray={C} strokeDashoffset={C * (1 - Math.min(1, played / total))} transform="rotate(-90 44 44)" /> : null}
       </svg>
-      <span className="c" aria-hidden><b>{active ? played + 1 : played}</b><small>{total ? `of ${total}` : 'weeks'}</small></span>
+      <span className="c" aria-hidden><b>{active ? played + 1 : played}</b><small>{total ? `of ${total}` : active ? 'next' : 'played'}</small></span>
     </div>
   );
 }

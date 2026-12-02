@@ -113,7 +113,7 @@ export default function Markets() {
         )}
         <WatchCard all={all} positions={positions} watch={watch} selId={selId} onSelect={choose} stateError={state.error} onRetry={state.reload} />
         <NextWeekCard state={state.data} stateError={state.error} onRetry={state.reload} />
-        <MoversCard all={all} onSelect={choose} benchId={game!.dataset?.synthetic ? 'SYN:MKT' : 'US:SPY'} />
+        <MoversCard all={all} onSelect={choose} benchId={game!.dataset?.synthetic ? 'SYN:MKT' : 'US:SPY'} wide={docked} />
         <section className="card c12" id="screener" style={{ scrollMarginTop: 'calc(var(--header-h) + 12px)' }}>
           <Screener all={all} selId={selId} onSelect={choose} onTrade={canTrade ? trade : undefined} watch={watch} onWatch={(lists) => updateSettings({ watchlists: lists })} />
         </section>
@@ -251,7 +251,7 @@ function WatchCard({ all, positions, watch, selId, onSelect, stateError, onRetry
   const ids = tab === 'holdings' ? positions.filter((p) => byId.has(p.id)).map((p) => p.id) : (watch[tab] ?? []).filter((id) => byId.has(id));
   const tabs: Array<[string, string]> = [['holdings', 'Holdings'], ...Object.keys(watch).map((k): [string, string] => [k, Object.keys(watch).length === 1 ? 'Watchlist' : k])];
   return (
-    <section className="card c4" aria-label="Watchlist">
+    <section className="card c4 fit" aria-label="Watchlist">
       <CardHead icon={icon(I.star)} title="Watchlist">
         <Seg value={tab} onChange={setTab} options={tabs} label="List" />
       </CardHead>
@@ -331,7 +331,7 @@ function NextWeekCard({ state, stateError, onRetry }: { state: any; stateError?:
   );
 }
 
-function MoversCard({ all, onSelect, benchId }: { all: any[]; onSelect: (id: string) => void; benchId: string }) {
+function MoversCard({ all, onSelect, benchId, wide }: { all: any[]; onSelect: (id: string) => void; benchId: string; wide?: boolean }) {
   const stocks = all.filter((x) => x.kind === 'stock' && x.change1w !== null && x.change1w !== undefined);
   const byChange = [...stocks].sort((a, b) => b.change1w - a.change1w);
   const tiles: Array<[string, any]> = [
@@ -341,7 +341,7 @@ function MoversCard({ all, onSelect, benchId }: { all: any[]; onSelect: (id: str
     ['Market', all.find((x) => x.id === benchId)],
   ];
   return (
-    <section className="card c4" aria-label="Last week's movers">
+    <section className={`card ${wide ? 'c12 movers-wide' : 'c4'}`} aria-label="Last week's movers">
       <CardHead icon={icon(I.movers)} title="Last week’s movers" />
       <div className="tiles">
         {tiles.map(([label, x], k) =>
